@@ -38,7 +38,7 @@ import {
   pushForce,
   syncNow,
 } from '../lib/sync'
-import { ACHIEVEMENTS, OJ_LIST, STATES } from '../data/content'
+import { ACHIEVEMENTS, OJ_LIST } from '../data/content'
 import { SupplyGlyph } from '../components/Mascot'
 import {
   Button,
@@ -368,9 +368,6 @@ export function Me() {
               <span className="mono">{level.currentXp} / {level.levelSpan} XP</span>
             </div>
           </div>
-          <div className="profile-level-badge">
-            <span className="mono">Lv.{level.level}</span>
-          </div>
         </div>
         <div className="profile-stats">
           <div><strong>{stats?.tasksDone ?? 0}</strong><span>完成任务</span></div>
@@ -442,7 +439,7 @@ export function Me() {
                   <Button variant="outline" icon={<CloudDownload size={15} />} onClick={() => void pullForceNow()}>从云端恢复，覆盖本机</Button>
                 </div>
               )}
-              <p className="muted small">同步码同时包含桶 ID 和加密密钥，等同于密码。不要发给别人。两台设备同时改同一份数据时会出现冲突，需要选一边；如果不确定，先导出本机备份。</p>
+              <p className="muted small">同步码等同于密码，不要外传。两台设备同时修改时需要选择保留哪一份；不确定时先导出本机备份。</p>
               <div className="sync-actions">
                 <Button variant="ghost" size="sm" icon={<CloudUpload size={14} />} onClick={() => void uploadForce()}>上传本机</Button>
                 <Button variant="ghost" size="sm" icon={<CloudDownload size={14} />} onClick={() => void pullForceNow()}>从云端恢复</Button>
