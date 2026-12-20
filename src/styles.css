@@ -1865,3 +1865,4 @@ h1, h2, h3, h4, .page-header h1, .home-head h1, .section-title {
 .review-stat-card p:empty { display: none; }
 .mobile-top-left { display: flex; align-items: center; gap: 4px; }
 .mobile-brand { display: inline-flex; align-items: center; }
+.key-masked { -webkit-text-security: disc; text-security: disc; }

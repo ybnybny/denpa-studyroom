@@ -485,12 +485,15 @@ export function Me() {
             <div className="key-field">
               <div className="key-input-wrap">
                 <input
-                  className="input mono"
-                  type={showKey ? 'text' : 'password'}
+                  className={`input mono ${showKey ? '' : 'key-masked'}`}
+                  type="text"
                   value={keyDraft}
                   onChange={(e) => { setKeyDraft(e.target.value); setKeyMsg(null) }}
                   placeholder="sk-..."
                   autoComplete="off"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  inputMode="text"
                   spellCheck={false}
                   aria-label="DeepSeek API Key"
                 />
@@ -749,7 +752,18 @@ export function Me() {
             <p>同步需要一个免费存储桶。填一个邮箱用于创建（KVdb 的要求）；邮箱不会保存在 App 里。</p>
             <label className="field">
               <span className="field-label">邮箱</span>
-              <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+              <input
+                className="input"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
             </label>
             {syncModalError && <p className="form-error">{syncModalError}</p>}
             <p className="muted small">数据会用随机同步码加密后再上传，KVdb 只能看到密文。当前数据会作为第一份上传。</p>
@@ -773,7 +787,7 @@ export function Me() {
           <p>输入另一台设备「我的 → 同步」里的同步码。连接后会用云端数据覆盖本机当前数据。</p>
           <label className="field">
             <span className="field-label">同步码</span>
-            <input className="input mono" value={codeInput} onChange={(e) => setCodeInput(e.target.value)} placeholder="ds1.xxxxx.xxxxx" autoComplete="off" spellCheck={false} />
+            <input className="input mono" value={codeInput} onChange={(e) => setCodeInput(e.target.value)} placeholder="ds1.xxxxx.xxxxx" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
           </label>
           {syncModalError && <p className="form-error">{syncModalError}</p>}
           <p className="muted small">如果本机已有重要记录，先取消并导出备份。</p>

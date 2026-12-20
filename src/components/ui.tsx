@@ -197,16 +197,23 @@ export function Modal({
 }) {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   useEffect(() => {
     if (!open) return
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') onCloseRef.current()
     }
     window.addEventListener('keydown', onKey)
     const timer = window.setTimeout(() => {
-      const focusable = panelRef.current?.querySelector<HTMLElement>('[data-autofocus], input, textarea, select, button')
+      const root = panelRef.current
+      const focusable = root?.querySelector<HTMLElement>('[data-autofocus]')
+        || root?.querySelector<HTMLElement>('.modal-body input, .modal-body textarea, .modal-body select')
+        || root?.querySelector<HTMLElement>('.modal-body button')
+        || root?.querySelector<HTMLElement>('.modal-foot button')
+        || root?.querySelector<HTMLElement>('.modal-head button')
       focusable?.focus({ preventScroll: true })
     }, 40)
     return () => {
@@ -214,7 +221,7 @@ export function Modal({
       window.removeEventListener('keydown', onKey)
       window.clearTimeout(timer)
     }
-  }, [open, onClose])
+  }, [open])
   if (!open) return null
   return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>

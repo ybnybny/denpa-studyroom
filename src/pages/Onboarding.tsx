@@ -49,13 +49,17 @@ export function Onboarding() {
         <Card className="onboarding-card">
           <div className="key-input-wrap">
             <input
-              className="input mono"
-              type={show ? 'text' : 'password'}
+              className={`input mono ${show ? '' : 'key-masked'}`}
+              type="text"
               value={draft}
               onChange={(e) => { setDraft(e.target.value); setError('') }}
               placeholder="sk-..."
               autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              inputMode="text"
               spellCheck={false}
+              autoFocus
               aria-label="API Key"
               onKeyDown={(e) => { if (e.key === 'Enter') void connect() }}
             />
