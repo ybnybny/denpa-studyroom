@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-ssr
+*.local
+.DS_Store
+.team
+.env
+.env.*
+!.env.example
+*.log
+docs/*.map

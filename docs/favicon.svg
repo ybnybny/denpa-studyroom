@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="电波自习室">
+  <rect width="512" height="512" rx="96" fill="#141414"/>
+  <g fill="none" stroke="#f3f0e7" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M270 246 L338 126"/>
+    <circle cx="338" cy="126" r="10" fill="#f3f0e7" stroke="none"/>
+    <path d="M366 78 A 58 58 0 0 1 406 146"/>
+    <path d="M394 48 A 96 96 0 0 1 454 136"/>
+    <path d="M426 14 A 138 138 0 0 1 496 124"/>
+    <rect x="132" y="246" width="248" height="160" rx="30"/>
+    <path d="M182 406 L168 438 M332 406 L346 438"/>
+    <circle cx="222" cy="304" r="11" fill="#f3f0e7" stroke="none"/>
+    <circle cx="286" cy="304" r="11" fill="#f3f0e7" stroke="none"/>
+    <circle cx="336" cy="304" r="17"/>
+    <path d="M336 304 L348 292"/>
+    <path d="M190 350 H256 M190 366 H256 M190 382 H232"/>
+    <path d="M66 408 A 34 34 0 0 1 134 408 Z" fill="#f3f0e7" stroke="none"/>
+    <rect x="88" y="404" width="18" height="34" rx="4" fill="#f3f0e7" stroke="none"/>
+  </g>
+</svg>
