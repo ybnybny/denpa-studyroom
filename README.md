@@ -20,7 +20,7 @@
 - **专注**：25 / 50 / 90 分钟或只做 2 分钟；走神可重新计时；可选白噪音。
 - **激励**：每日目标、经验、等级、连续天数、成就。只保留具体反馈，不做角色扮演。
 - **记忆**：只记录你明确说“记住/以后……”的长期偏好；可在「我的」删除。
-- **同步**：手机和电脑用同一个同步码；数据压缩后加密上传到 KVdb，服务器只能看到密文。
+- **同步**：手机和电脑用同一个同步码；数据压缩后加密存进你 GitHub 账号的私有 Gist，GitHub 只能看到密文。需要一枚只允许 Gists 读写的 Fine-grained token。
 - **数据备份**：导出 / 导入 JSON；密钥和同步码不写进备份。
 - **历史上的今天**：每天一次联网整理，缓存当天内容；不再显示随机电台台词。
 
@@ -32,11 +32,12 @@
 
 ### 手机和电脑同步
 
-1. 先在电脑上打开「我的 → 同步 → 开启同步」，填一个邮箱（仅用于让 KVdb 创建免费存储桶，App 不保存邮箱），点创建。
-2. 复制生成的同步码（`ds1.xxxxx.xxxxx`）。
-3. 在手机打开同一个网址，进入「我的 → 同步 → 输入同步码」，粘贴同步码并连接。连接会用云端数据覆盖手机当前数据。
-4. 之后本机改动会自动上传；另一台设备打开或切回页面时会拉取云端更新。
-5. 两台设备同时改同一份数据时会提示冲突，需要选择“上传本机”或“从云端恢复”。同步码同时包含桶 ID 和加密密钥，等同于密码，不要外传。
+1. 打开 [GitHub Fine-grained token 创建页](https://github.com/settings/personal-access-tokens/new)，建一枚只给 **Gists: Read and write** 权限的 token；Repository access 选 Public repositories 即可，不需要任何仓库写权限。
+2. 在电脑打开「我的 → 同步 → 开启同步」，粘贴 `github_pat_` 开头的 token，点创建。
+3. 复制生成的同步码（`gh1|...`）。同步码里有 Gist ID、加密密钥和这枚 token，等同于密码。
+4. 在手机打开同一个网址，进入「我的 → 同步 → 输入同步码」，粘贴同步码并连接。**首次连接会用云端数据覆盖手机当前数据**。
+5. 之后本机改动会自动上传；另一台设备打开页面，或页面保持可见时约每 15 秒会自动拉取更新，不需要两边手动点同步。
+6. 两台设备同时改同一份数据时会提示冲突，需要选择“上传本机”或“从云端恢复”；不会自动合并。同步码不要外传。
 
 同步只是可选功能；不开启时数据只在本机。
 
@@ -44,8 +45,8 @@
 
 - 对话、日程、任务、规划、笔记、复习卡、专注记录存在当前浏览器（IndexedDB）。
 - 聊天内容和图片会发给 DeepSeek 用于生成回答；Key 只保存在当前设备浏览器里。
-- 开启同步后，数据在浏览器内压缩、用同步码加密，再上传到 KVdb。KVdb 只能看到随机桶名、分块密文和更新时间。
-- 备份文件不包含 API Key、同步码和同步桶密钥。
+- 开启同步后，数据在浏览器内压缩、用同步码加密，再存进你 GitHub 账号的私有 Gist。Gist 里只有密文和加密后的分块。
+- 备份文件不包含 API Key、同步码和同步令牌。
 - 清空浏览器站点数据会丢失本机记录；请先导出备份。
 - 换手机：旧设备「我的 → 数据与备份 → 导出备份」，新设备导入；或使用同步码。
 
@@ -78,7 +79,7 @@ npm run preview   # 预览生产构建
 - DeepSeek Anthropic-compatible Messages API（SSE 流式、工具调用、视觉、联网搜索）
 - KaTeX + remark-math / rehype-katex；rehype-highlight
 - pdfjs-dist（PDF）+ mammoth（DOCX）+ Canvas 图片压缩
-- WebCrypto AES-GCM + PBKDF2 + CompressionStream；KVdb 加密同步
+- WebCrypto AES-GCM + PBKDF2 + CompressionStream；GitHub Gist 加密同步
 - vite-plugin-pwa
 
 ```
@@ -96,7 +97,7 @@ src/
     review.ts    间隔重复
     translate.ts 文本 / 文档 / 图片翻译
     progression.ts 经验、等级、成就、每日目标
-    sync.ts      KVdb 加密同步
+    sync.ts      GitHub Gist 加密同步
     today.ts     历史上的今天
     references.ts 常见查表主题的权威链接兜底
     prompts.ts   全部提示词与说话规则

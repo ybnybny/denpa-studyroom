@@ -22,7 +22,9 @@ export type ReviewGrade = 'again' | 'hard' | 'good'
 
 export interface SyncConfig {
   enabled: boolean
-  bucket: string
+  provider?: 'gist'
+  gistId?: string
+  token?: string
   key: string
   deviceId: string
   lastSyncAt?: number

@@ -96,7 +96,7 @@ export function Me() {
   const [syncMsg, setSyncMsg] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [connectOpen, setConnectOpen] = useState(false)
-  const [email, setEmail] = useState('')
+  const [tokenInput, setTokenInput] = useState('')
   const [codeInput, setCodeInput] = useState('')
   const [newCode, setNewCode] = useState('')
   const [syncModalError, setSyncModalError] = useState('')
@@ -240,7 +240,7 @@ export function Me() {
   }
 
   const openCreate = () => {
-    setEmail('')
+    setTokenInput('')
     setNewCode('')
     setSyncModalError('')
     setCreateOpen(true)
@@ -253,22 +253,17 @@ export function Me() {
   }
 
   const doCreate = async () => {
-    const value = email.trim()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      setSyncModalError('请填写有效邮箱。KVdb 用它来创建存储桶，App 不保存邮箱。')
+    const value = tokenInput.trim()
+    if (!/^github_pat_[A-Za-z0-9_]+$/.test(value)) {
+      setSyncModalError('请填写 Fine-grained token（github_pat_ 开头）。')
       return
     }
     setSyncModalBusy(true)
     setSyncModalError('')
     try {
       const { code, result } = await createSync(value)
-      if (result.action === 'pushed') {
-        setNewCode(code)
-        setSyncMsg('已创建同步，并上传了本机数据。')
-      } else {
-        setNewCode(code)
-        setSyncMsg(result.message)
-      }
+      setNewCode(code)
+      setSyncMsg(result.action === 'pushed' ? '已创建同步，并上传了本机数据。' : result.message)
     } catch (err) {
       setSyncModalError(err instanceof Error ? err.message : '创建同步失败。')
     } finally {
@@ -278,8 +273,8 @@ export function Me() {
 
   const doConnect = async () => {
     const code = codeInput.trim()
-    if (!/^ds1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(code)) {
-      setSyncModalError('同步码格式不对。应类似 ds1.xxxxx.xxxxx。')
+    if (!/^gh1\|[a-f0-9]{20,40}\|[A-Za-z0-9_-]{16,128}\|github_pat_[A-Za-z0-9_]+$/i.test(code)) {
+      setSyncModalError('同步码格式不对。需要完整的 gh1|... 同步码。')
       return
     }
     setSyncModalBusy(true)
@@ -394,14 +389,14 @@ export function Me() {
         <div className="section-head">
           <div>
             <h2 className="section-title">同步</h2>
-            <p className="section-sub">手机和电脑可用同一个同步码。数据压缩后用同步码加密，再上传到 KVdb；KVdb 只能看到密文。</p>
+            <p className="section-sub">手机和电脑可用同一个同步码。数据压缩后用同步码加密，再存进你 GitHub 账号的私有 Gist；GitHub 只能看到密文。</p>
           </div>
         </div>
         <Card className="sync-card">
-          {!sync?.enabled ? (
+          {!(sync?.enabled && sync.provider === 'gist') ? (
             <>
               <div className="sync-off">
-                <p>开启后，本机改动会自动上传；另一台设备输入同一个同步码即可同步。</p>
+                <p>开启后，本机改动会自动上传；另一台设备输入同一个同步码即可同步。需要一枚只允许 Gists 读写的 GitHub Fine-grained token。</p>
                 <div className="sync-actions">
                   <Button icon={<CloudUpload size={16} />} onClick={openCreate}>开启同步</Button>
                   <Button variant="outline" icon={<CloudDownload size={16} />} onClick={openConnect}>输入同步码</Button>
@@ -427,7 +422,7 @@ export function Me() {
               {syncMsg && <p className="muted small">{syncMsg}</p>}
               <div className="sync-code-row">
                 <span className="sync-code-label">同步码</span>
-                <code className="sync-code mono">{syncCodeVisible ? syncCode : 'ds1.••••••••••••••••'}</code>
+                <code className="sync-code mono">{syncCodeVisible ? syncCode : 'gh1|••••••••••••••••'}</code>
                 <IconButton label={syncCodeVisible ? '隐藏同步码' : '显示同步码'} onClick={() => setSyncCodeVisible((v) => !v)}>
                   {syncCodeVisible ? <EyeOff size={16} /> : <Eye size={16} />}
                 </IconButton>
@@ -439,7 +434,7 @@ export function Me() {
                   <Button variant="outline" icon={<CloudDownload size={15} />} onClick={() => void pullForceNow()}>从云端恢复，覆盖本机</Button>
                 </div>
               )}
-              <p className="muted small">同步码等同于密码，不要外传。两台设备同时修改时需要选择保留哪一份；不确定时先导出本机备份。</p>
+              <p className="muted small">同步码包含 Gist ID、加密密钥和 GitHub 令牌，等同于密码，不要外传。两台设备同时修改时需要选择保留哪一份；不确定时先导出本机备份。</p>
               <div className="sync-actions">
                 <Button variant="ghost" size="sm" icon={<CloudUpload size={14} />} onClick={() => void uploadForce()}>上传本机</Button>
                 <Button variant="ghost" size="sm" icon={<CloudDownload size={14} />} onClick={() => void pullForceNow()}>从云端恢复</Button>
@@ -719,14 +714,14 @@ export function Me() {
 
       <Card className="about-card">
         <div>
-          <p>AI 由 DeepSeek 提供。聊天内容会发送给 DeepSeek 生成回答；密钥只保存在本机。数据默认存在本机；开启同步后，会以加密形式存到 KVdb。</p>
+          <p>AI 由 DeepSeek 提供。聊天内容会发送给 DeepSeek 生成回答；密钥只保存在本机。数据默认存在本机；开启同步后，会以加密形式存到你 GitHub 账号的私有 Gist。</p>
         </div>
       </Card>
 
       <Modal
         open={createOpen}
         onClose={() => { if (!syncModalBusy) setCreateOpen(false) }}
-        title="开启同步"
+        title="开启同步（GitHub Gist）"
         footer={newCode ? (
           <Button onClick={() => setCreateOpen(false)}>完成</Button>
         ) : (
@@ -744,29 +739,34 @@ export function Me() {
               <code className="mono">{newCode}</code>
               <Button variant="outline" size="sm" icon={<Copy size={14} />} onClick={() => void copyText(newCode, '同步码已复制。')}>复制</Button>
             </div>
-            <p className="muted small">同步码等同于密码，不要发给别人。另一台设备：打开同一个网址 →「我的」→「输入同步码」。</p>
+            <p className="muted small">同步码里有 GitHub 令牌和加密密钥，等同于密码，不要发给别人。另一台设备：打开同一个网址 →「我的」→「输入同步码」。</p>
             {syncMsg && <p className="muted small">{syncMsg}</p>}
           </div>
         ) : (
           <div className="sync-modal">
-            <p>同步需要一个免费存储桶。填一个邮箱用于创建（KVdb 的要求）；邮箱不会保存在 App 里。</p>
+            <p>同步需要一个只允许 Gists 读写的 GitHub Fine-grained token。数据会存进你账号里的私有 Gist。</p>
+            <ol className="sync-steps">
+              <li>打开 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">GitHub Fine-grained token 创建页</a>。</li>
+              <li>Token name 随便写（如 <code>studyroom-sync</code>）。Expiration 可选 No expiration。</li>
+              <li>Repository access 选 <strong>Public repositories</strong> 即可；Account permissions 里找到 <strong>Gists</strong>，设为 <strong>Read and write</strong>。</li>
+              <li>生成后复制 <code>github_pat_</code> 开头的令牌，贴到下面。</li>
+            </ol>
             <label className="field">
-              <span className="field-label">邮箱</span>
+              <span className="field-label">GitHub 令牌</span>
               <input
-                className="input"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
+                className="input mono"
+                type="text"
+                autoComplete="off"
                 autoCapitalize="off"
                 autoCorrect="off"
                 spellCheck={false}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
+                placeholder="github_pat_..."
               />
             </label>
             {syncModalError && <p className="form-error">{syncModalError}</p>}
-            <p className="muted small">数据会用随机同步码加密后再上传，KVdb 只能看到密文。当前数据会作为第一份上传。</p>
+            <p className="muted small">当前数据会作为第一份上传。令牌和同步码只保存在本机。</p>
           </div>
         )}
       </Modal>
@@ -787,7 +787,7 @@ export function Me() {
           <p>输入另一台设备「我的 → 同步」里的同步码。连接后会用云端数据覆盖本机当前数据。</p>
           <label className="field">
             <span className="field-label">同步码</span>
-            <input className="input mono" value={codeInput} onChange={(e) => setCodeInput(e.target.value)} placeholder="ds1.xxxxx.xxxxx" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+            <input className="input mono" value={codeInput} onChange={(e) => setCodeInput(e.target.value)} placeholder="gh1|xxxxx|xxxxx|github_pat_..." autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
           </label>
           {syncModalError && <p className="form-error">{syncModalError}</p>}
           <p className="muted small">如果本机已有重要记录，先取消并导出备份。</p>

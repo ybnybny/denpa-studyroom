@@ -5,15 +5,20 @@ import type { AppSettings, SyncConfig } from './types'
 /**
  * 手机 ↔ 电脑同步。
  *
- * 数据在浏览器里压缩、用同步码加密，再放到 KVdb 的免费 JSON 桶里。
- * 服务器只能看到随机桶名、分块密文和更新时间，看不到内容。
- * 同步码同时包含桶 ID 和加密密钥，等同于密码。
+ * 数据在浏览器里压缩、用同步码里的随机密钥加密，再存进用户 GitHub 账号里的一个
+ * 私有 Gist。GitHub 只能看到密文；同步码里同时含有 Gist ID、加密密钥和一枚只开
+ * Gists 权限的 Fine-grained token，所以同步码等同于密码。
  */
 
-const KV_BASE = 'https://kvdb.io'
-const META_KEY = 'meta'
+const GH_API = 'https://api.github.com'
+const META_FILE = 'meta.json'
+const CHUNK_PREFIX = 'c'
 const CHUNK_SIZE = 700_000
 const MAX_CHUNKS = 60
+const CODE_PREFIX = 'gh1'
+const TOKEN_PATTERN = /^github_pat_[A-Za-z0-9_]+$/
+// 线上只接受 Fine-grained token（github_pat_），避免用户误贴带 repo 权限的旧 token。
+const FINE_GRAINED_ONLY = true
 
 const DATA_TABLES = [
   'memories',
@@ -85,33 +90,34 @@ function fromBase64Url(text: string): Uint8Array {
   return bytes
 }
 
-function makeSyncCode(bucket: string, secret: string): string {
-  return `ds1.${bucket}.${secret}`
+function makeSyncCode(gistId: string, secret: string, token: string): string {
+  return `${CODE_PREFIX}|${gistId}|${secret}|${token}`
 }
 
-function parseSyncCode(code: string): { bucket: string; secret: string } | null {
-  const parts = code.trim().split('.')
-  if (parts.length !== 3 || parts[0] !== 'ds1') return null
-  if (!/^[A-Za-z0-9_-]{8,64}$/.test(parts[1])) return null
+function parseSyncCode(code: string): { gistId: string; secret: string; token: string } | null {
+  const parts = code.trim().split('|')
+  if (parts.length !== 4 || parts[0] !== CODE_PREFIX) return null
+  if (!/^[a-f0-9]{20,40}$/i.test(parts[1])) return null
   if (!/^[A-Za-z0-9_-]{16,128}$/.test(parts[2])) return null
-  return { bucket: parts[1], secret: parts[2] }
+  if (!TOKEN_PATTERN.test(parts[3])) return null
+  return { gistId: parts[1], secret: parts[2], token: parts[3] }
 }
 
 export function getSyncCode(sync?: SyncConfig): string {
-  if (!sync?.bucket || !sync?.key) return ''
-  return makeSyncCode(sync.bucket, sync.key)
+  if (!sync?.gistId || !sync?.key || !sync?.token) return ''
+  return makeSyncCode(sync.gistId, sync.key, sync.token)
 }
 
 function cryptoReady(): boolean {
   return typeof crypto !== 'undefined' && !!crypto.subtle
 }
 
-async function deriveKey(bucket: string, secret: string): Promise<CryptoKey> {
+async function deriveKey(secret: string): Promise<CryptoKey> {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, ['deriveKey'])
   return crypto.subtle.deriveKey(
     {
       name: 'PBKDF2',
-      salt: new TextEncoder().encode(`studyroom-sync-v1:${bucket}`),
+      salt: new TextEncoder().encode('studyroom-sync-v2'),
       iterations: 120_000,
       hash: 'SHA-256',
     },
@@ -140,8 +146,8 @@ async function gunzip(bytes: Uint8Array): Promise<string> {
   return new Response(stream).text()
 }
 
-async function encrypt(text: string, bucket: string, secret: string): Promise<{ payload: string; compressed: boolean }> {
-  const key = await deriveKey(bucket, secret)
+async function encrypt(text: string, secret: string): Promise<{ payload: string; compressed: boolean }> {
+  const key = await deriveKey(secret)
   const compressed = await gzip(text)
   const raw = compressed || new TextEncoder().encode(text)
   const iv = randomBytes(12)
@@ -149,22 +155,44 @@ async function encrypt(text: string, bucket: string, secret: string): Promise<{ 
   return { payload: toBase64Url(iv) + '.' + toBase64Url(encrypted), compressed: !!compressed }
 }
 
-async function decrypt(payload: string, compressed: boolean, bucket: string, secret: string): Promise<string> {
+async function decrypt(payload: string, compressed: boolean, secret: string): Promise<string> {
   const [ivPart, dataPart] = payload.split('.')
   if (!ivPart || !dataPart) throw new Error('同步数据格式损坏。')
-  const key = await deriveKey(bucket, secret)
+  const key = await deriveKey(secret)
   const raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64Url(ivPart) as unknown as BufferSource }, key, fromBase64Url(dataPart) as unknown as BufferSource))
   return compressed ? gunzip(raw) : new TextDecoder().decode(raw)
 }
 
-async function kvRequest(method: string, bucket: string, key: string, body?: string): Promise<Response> {
-  const controller = new AbortController()
-  const timer = window.setTimeout(() => controller.abort(), 25_000)
+async function ghError(res: Response): Promise<string> {
+  let detail = ''
   try {
-    return await fetch(`${KV_BASE}/${encodeURIComponent(bucket)}/${encodeURIComponent(key)}`, {
+    const body = await res.json() as { message?: string }
+    detail = body.message || ''
+  } catch {
+    // ignore
+  }
+  if (res.status === 401) return 'GitHub 令牌无效或已过期。请检查后重试。'
+  if (res.status === 403) {
+    if (/rate limit/i.test(detail)) return 'GitHub API 请求太频繁，请稍后再试。'
+    return 'GitHub 拒绝访问：请确认令牌只开了 Gists 权限，并且有读取/写入权限。'
+  }
+  if (res.status === 404) return '找不到同步用的 Gist，可能已被删除。'
+  if (res.status === 422) return 'GitHub 拒绝了数据：内容可能过大。'
+  return `GitHub 请求失败（${res.status}${detail ? `：${detail}` : ''}）。`
+}
+
+async function ghFetch(method: string, path: string, token: string, body?: unknown): Promise<Response> {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), 30_000)
+  try {
+    return await fetch(`${GH_API}${path}`, {
       method,
-      body,
-      headers: body !== undefined ? { 'Content-Type': 'text/plain; charset=utf-8' } : undefined,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
       cache: 'no-store',
     })
@@ -173,49 +201,62 @@ async function kvRequest(method: string, bucket: string, key: string, body?: str
   }
 }
 
-async function createBucket(email: string): Promise<string> {
-  const controller = new AbortController()
-  const timer = window.setTimeout(() => controller.abort(), 20_000)
-  try {
-    const res = await fetch(`${KV_BASE}/`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim() }),
-      signal: controller.signal,
-    })
-    const text = (await res.text()).trim()
-    if (!res.ok || !/^[A-Za-z0-9_-]{8,64}$/.test(text)) {
-      if (res.status === 500 || /email/i.test(text)) throw new Error('创建同步存储失败：请填一个有效的邮箱。')
-      throw new Error('创建同步存储失败，请稍后再试。')
-    }
-    return text
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') throw new Error('创建同步存储超时，请检查网络。')
-    throw err
-  } finally {
-    window.clearTimeout(timer)
-  }
+async function readRaw(url: string): Promise<string> {
+  const res = await fetch(url, { cache: 'no-store' })
+  if (!res.ok) throw new Error('读取同步 Gist 的内容失败。')
+  return res.text()
 }
 
-async function readRemoteMeta(bucket: string): Promise<RemoteMeta | null> {
-  const res = await kvRequest('GET', bucket, META_KEY)
+async function getGistFiles(token: string, gistId: string): Promise<Record<string, string> | null> {
+  const res = await ghFetch('GET', `/gists/${gistId}`, token)
   if (res.status === 404) return null
-  if (!res.ok) throw new Error(`读取同步状态失败（${res.status}）。`)
-  const text = await res.text()
-  if (!text.trim()) return null
-  const meta = JSON.parse(text) as RemoteMeta
+  if (!res.ok) throw new Error(await ghError(res))
+  const data = await res.json() as { files?: Record<string, { content?: string; truncated?: boolean; raw_url?: string }> }
+  const out: Record<string, string> = {}
+  for (const [name, file] of Object.entries(data.files || {})) {
+    if (typeof file.content === 'string' && !file.truncated) out[name] = file.content
+    else if (file.raw_url) out[name] = await readRaw(file.raw_url)
+  }
+  return out
+}
+
+async function readRemoteMeta(token: string, gistId: string): Promise<RemoteMeta | null> {
+  const files = await getGistFiles(token, gistId)
+  if (!files) return null
+  const raw = files[META_FILE]
+  if (!raw?.trim()) return null
+  const meta = JSON.parse(raw) as RemoteMeta
   if (!meta || meta.v !== 1 || typeof meta.chunks !== 'number') return null
   return meta
 }
 
-async function readRemotePayload(bucket: string, meta: RemoteMeta): Promise<string> {
-  const parts: string[] = []
-  for (let i = 0; i < meta.chunks; i++) {
-    const res = await kvRequest('GET', bucket, `c${i}`)
-    if (!res.ok) throw new Error(`读取同步数据失败（分块 ${i + 1}/${meta.chunks}）。`)
-    parts.push(await res.text())
+function splitChunks(payload: string): string[] {
+  const chunks: string[] = []
+  for (let i = 0; i < payload.length; i += CHUNK_SIZE) chunks.push(payload.slice(i, i + CHUNK_SIZE))
+  if (chunks.length === 0) chunks.push('')
+  return chunks
+}
+
+async function createGist(token: string, files: Record<string, { content: string }>): Promise<string> {
+  const res = await ghFetch('POST', '/gists', token, {
+    description: '自习室加密同步数据',
+    public: false,
+    files,
+  })
+  if (!res.ok) throw new Error(await ghError(res))
+  const data = await res.json() as { id?: string }
+  if (!data.id) throw new Error('GitHub 没有返回 Gist ID。')
+  return data.id
+}
+
+async function updateGist(token: string, gistId: string, oldChunks: number, nextMeta: RemoteMeta, chunks: string[]): Promise<void> {
+  const files: Record<string, { content: string } | null> = {
+    [META_FILE]: { content: JSON.stringify(nextMeta) },
   }
-  return parts.join('')
+  for (let i = 0; i < chunks.length; i++) files[`${CHUNK_PREFIX}${i}`] = { content: chunks[i] }
+  for (let i = chunks.length; i < oldChunks; i++) files[`${CHUNK_PREFIX}${i}`] = null
+  const res = await ghFetch('PATCH', `/gists/${gistId}`, token, { files })
+  if (!res.ok) throw new Error(await ghError(res))
 }
 
 async function hasLocalData(): Promise<boolean> {
@@ -234,7 +275,7 @@ async function hasLocalData(): Promise<boolean> {
   return counts.some((n) => n > 0)
 }
 
-async function buildSnapshot(settings: AppSettings): Promise<string> {
+async function buildSnapshot(settings: AppSettings, deviceId: string): Promise<string> {
   const safe = { ...settings } as Partial<AppSettings>
   delete safe.apiKey
   delete safe.sync
@@ -246,31 +287,11 @@ async function buildSnapshot(settings: AppSettings): Promise<string> {
     app: 'denpa-studyroom-sync',
     version: 1,
     updatedAt: Date.now(),
-    deviceId: settings.sync?.deviceId || 'unknown',
+    deviceId,
     settings: safe,
     tables,
   }
   return JSON.stringify(payload)
-}
-
-async function putRemote(bucket: string, secret: string, meta: RemoteMeta, encrypted: string): Promise<number> {
-  const chunks: string[] = []
-  for (let i = 0; i < encrypted.length; i += CHUNK_SIZE) chunks.push(encrypted.slice(i, i + CHUNK_SIZE))
-  if (chunks.length > MAX_CHUNKS) throw new Error('本机数据太大，暂时无法同步；可以先导出备份，或清理一些含图片的旧对话。')
-  const old = await readRemoteMeta(bucket).catch(() => null)
-  for (let i = 0; i < chunks.length; i++) {
-    const res = await kvRequest('PUT', bucket, `c${i}`, chunks[i])
-    if (!res.ok) throw new Error(`上传同步数据失败（分块 ${i + 1}/${chunks.length}，${res.status}）。`)
-  }
-  const nextMeta: RemoteMeta = { ...meta, chunks: chunks.length, updatedAt: Date.now() }
-  const res = await kvRequest('PUT', bucket, META_KEY, JSON.stringify(nextMeta))
-  if (!res.ok) throw new Error(`写入同步状态失败（${res.status}）。`)
-  if (old && old.chunks > chunks.length) {
-    for (let i = chunks.length; i < old.chunks; i++) {
-      await kvRequest('DELETE', bucket, `c${i}`).catch(() => undefined)
-    }
-  }
-  return nextMeta.updatedAt
 }
 
 async function applyRemote(settings: AppSettings, payload: SnapshotPayload, meta: RemoteMeta): Promise<AppSettings> {
@@ -313,11 +334,20 @@ async function applyRemote(settings: AppSettings, payload: SnapshotPayload, meta
 
 async function fetchRemote(settings: AppSettings): Promise<{ meta: RemoteMeta; payload: SnapshotPayload } | null> {
   const sync = settings.sync
-  if (!sync?.enabled || !sync.bucket || !sync.key) return null
-  const meta = await readRemoteMeta(sync.bucket)
-  if (!meta) return null
-  const encrypted = await readRemotePayload(sync.bucket, meta)
-  const text = await decrypt(encrypted, meta.compressed, sync.bucket, sync.key)
+  if (!sync?.enabled || sync.provider !== 'gist' || !sync.gistId || !sync.key || !sync.token) return null
+  const files = await getGistFiles(sync.token, sync.gistId)
+  if (!files) return null
+  const rawMeta = files[META_FILE]
+  if (!rawMeta?.trim()) return null
+  const meta = JSON.parse(rawMeta) as RemoteMeta
+  if (!meta || meta.v !== 1 || typeof meta.chunks !== 'number') return null
+  const parts: string[] = []
+  for (let i = 0; i < meta.chunks; i++) {
+    const chunk = files[`${CHUNK_PREFIX}${i}`]
+    if (typeof chunk !== 'string') throw new Error(`同步数据缺少分块 ${i + 1}/${meta.chunks}。`)
+    parts.push(chunk)
+  }
+  const text = await decrypt(parts.join(''), meta.compressed, sync.key)
   const payload = JSON.parse(text) as SnapshotPayload
   if (payload.app !== 'denpa-studyroom-sync') throw new Error('同步码对应的数据不属于这个应用。')
   return { meta, payload }
@@ -325,7 +355,7 @@ async function fetchRemote(settings: AppSettings): Promise<{ meta: RemoteMeta; p
 
 async function updateSync(settings: AppSettings, patch: Partial<SyncConfig>): Promise<AppSettings> {
   const next: SyncConfig = {
-    ...(settings.sync || { enabled: true, bucket: '', key: '', deviceId: crypto.randomUUID() }),
+    ...(settings.sync as SyncConfig),
     ...patch,
   }
   suppressDirty = true
@@ -340,7 +370,7 @@ export function markSyncDirty(): void {
   void (async () => {
     if (applyingRemote || suppressDirty || Date.now() - lastApplyAt < 1500) return
     const settings = await getSettings()
-    if (!settings.sync?.enabled || settings.sync.conflict) return
+    if (!settings.sync?.enabled || settings.sync.provider !== 'gist' || settings.sync.conflict) return
     if (!settings.sync.dirty) await updateSync(settings, { dirty: true })
     schedulePush()
   })()
@@ -358,35 +388,32 @@ export async function pushLocal(options: { force?: boolean; auto?: boolean } = {
   if (pushing) return { action: 'none', message: '正在同步中。' }
   const settings = await getSettings()
   const sync = settings.sync
-  if (!sync?.enabled || !sync.bucket || !sync.key) return { action: 'none', message: '没有开启同步。' }
+  if (!sync?.enabled || sync.provider !== 'gist' || !sync.gistId || !sync.key || !sync.token) return { action: 'none', message: '没有开启同步。' }
   if (!cryptoReady()) return { action: 'none', message: '需要 HTTPS 或 localhost 才能加密同步。' }
   pushing = true
   try {
-    const remoteMeta = sync.lastRemoteAt ? await readRemoteMeta(sync.bucket).catch(() => null) : null
+    const remoteMeta = await readRemoteMeta(sync.token, sync.gistId)
     const remoteNewer = !!remoteMeta && remoteMeta.updatedAt > (sync.lastRemoteAt || 0)
     if (remoteNewer && !options.force && remoteMeta && remoteMeta.deviceId !== sync.deviceId) {
       await updateSync(settings, { conflict: true, dirty: true })
       return { action: 'conflict', message: '云端有另一台设备的更新。请选择“上传本机”或“从云端恢复”。' }
     }
-    if (remoteNewer && !options.force && remoteMeta && remoteMeta.deviceId === sync.deviceId) {
-      // 本机上次上传的更新，无需再覆盖。
-      return { action: 'none', message: '已是最新。' }
-    }
-    const text = await buildSnapshot(await getSettings())
-    const { payload, compressed } = await encrypt(text, sync.bucket, sync.key)
-    const updatedAt = Math.max(Date.now(), (remoteMeta?.updatedAt || 0) + 1)
+    const text = await buildSnapshot(await getSettings(), sync.deviceId)
+    const { payload, compressed } = await encrypt(text, sync.key)
+    const chunks = splitChunks(payload)
+    if (chunks.length > MAX_CHUNKS) throw new Error('本机数据太大，暂时无法同步；可以先导出备份，或清理一些含图片的旧对话。')
     const meta: RemoteMeta = {
       v: 1,
-      updatedAt,
-      deviceId: sync.deviceId || crypto.randomUUID(),
-      chunks: 0,
+      updatedAt: Math.max(Date.now(), (remoteMeta?.updatedAt || 0) + 1),
+      deviceId: sync.deviceId,
+      chunks: chunks.length,
       compressed,
     }
-    const storedAt = await putRemote(sync.bucket, sync.key, meta, payload)
+    await updateGist(sync.token, sync.gistId, remoteMeta?.chunks || 0, meta, chunks)
     await updateSync(await getSettings(), {
       dirty: false,
       conflict: false,
-      lastRemoteAt: storedAt,
+      lastRemoteAt: meta.updatedAt,
       lastSyncAt: Date.now(),
     })
     return { action: 'pushed', message: '已上传到云端。' }
@@ -397,18 +424,15 @@ export async function pushLocal(options: { force?: boolean; auto?: boolean } = {
   }
 }
 
-export async function pullLocal(options: { auto?: boolean; reload?: boolean } = {}): Promise<SyncResult> {
+export async function pullLocal(options: { reload?: boolean } = {}): Promise<SyncResult> {
   if (pulling) return { action: 'none', message: '正在同步中。' }
   const settings = await getSettings()
   const sync = settings.sync
-  if (!sync?.enabled || !sync.bucket || !sync.key) return { action: 'none', message: '没有开启同步。' }
+  if (!sync?.enabled || sync.provider !== 'gist' || !sync.gistId || !sync.key || !sync.token) return { action: 'none', message: '没有开启同步。' }
   if (!cryptoReady()) return { action: 'none', message: '需要 HTTPS 或 localhost 才能解密同步数据。' }
   pulling = true
   try {
-    const remote = await fetchRemote(settings).catch((err) => {
-      if (err instanceof Error && /404|分块/.test(err.message)) return null
-      throw err
-    })
+    const remote = await fetchRemote(settings)
     if (!remote) return { action: 'none', message: '云端还没有数据。' }
     await applyRemote(settings, remote.payload, remote.meta)
     return { action: 'pulled', message: '已从云端恢复。', reload: !!options.reload }
@@ -422,8 +446,11 @@ export async function pullLocal(options: { auto?: boolean; reload?: boolean } = 
 export async function syncNow(): Promise<SyncResult> {
   const settings = await getSettings()
   const sync = settings.sync
-  if (!sync?.enabled) return { action: 'none', message: '没有开启同步。' }
-  const remote = await fetchRemote(settings).catch(() => null)
+  if (!sync?.enabled || sync.provider !== 'gist') return { action: 'none', message: '没有开启同步。' }
+  if (!sync.gistId || !sync.key || !sync.token) return { action: 'none', message: '同步配置不完整，请重新开启同步。' }
+  const remote = await fetchRemote(settings).catch((err) => {
+    throw err instanceof Error ? err : new Error('读取云端失败。')
+  })
   if (remote) {
     const remoteNewer = remote.meta.updatedAt > (sync.lastRemoteAt || 0)
     if (remoteNewer && remote.meta.deviceId !== sync.deviceId) {
@@ -447,23 +474,40 @@ export async function pullForce(): Promise<SyncResult> {
   return pullLocal({ reload: true })
 }
 
-export async function createSync(email: string): Promise<{ code: string; result: SyncResult }> {
+export async function createSync(tokenInput: string): Promise<{ code: string; result: SyncResult }> {
   if (!cryptoReady()) throw new Error('同步需要 HTTPS 或 localhost。')
+  const token = tokenInput.trim()
+  if (!TOKEN_PATTERN.test(token)) throw new Error('令牌格式不对。请创建 Fine-grained token，并以 github_pat_ 开头。')
+  if (FINE_GRAINED_ONLY && !token.startsWith('github_pat_')) {
+    throw new Error('请使用 Fine-grained token（github_pat_ 开头），并只开放 Gists 权限。')
+  }
   suppressDirty = true
   try {
-    const bucket = await createBucket(email)
-    const secret = toBase64Url(randomBytes(32))
     const settings = await getSettings()
+    const secret = toBase64Url(randomBytes(32))
+    const deviceId = crypto.randomUUID()
+    const text = await buildSnapshot(settings, deviceId)
+    const { payload, compressed } = await encrypt(text, secret)
+    const chunks = splitChunks(payload)
+    if (chunks.length > MAX_CHUNKS) throw new Error('本机数据太大，暂时无法同步；可以先导出备份，或清理一些含图片的旧对话。')
+    const meta: RemoteMeta = { v: 1, updatedAt: Date.now(), deviceId, chunks: chunks.length, compressed }
+    const files: Record<string, { content: string }> = { [META_FILE]: { content: JSON.stringify(meta) } }
+    for (let i = 0; i < chunks.length; i++) files[`${CHUNK_PREFIX}${i}`] = { content: chunks[i] }
+    const gistId = await createGist(token, files)
     const sync: SyncConfig = {
       enabled: true,
-      bucket,
+      provider: 'gist',
+      gistId,
+      token,
       key: secret,
-      deviceId: crypto.randomUUID(),
-      dirty: true,
+      deviceId,
+      lastRemoteAt: meta.updatedAt,
+      lastSyncAt: Date.now(),
+      dirty: false,
+      conflict: false,
     }
     await updateSettings({ sync })
-    const result = await pushLocal({ force: true })
-    return { code: makeSyncCode(bucket, secret), result }
+    return { code: makeSyncCode(gistId, secret, token), result: { action: 'pushed', message: '已创建同步，并上传了本机数据。' } }
   } finally {
     suppressDirty = false
     lastApplyAt = Date.now()
@@ -472,30 +516,29 @@ export async function createSync(email: string): Promise<{ code: string; result:
 
 export async function connectSync(code: string): Promise<SyncResult> {
   const parsed = parseSyncCode(code)
-  if (!parsed) return { action: 'none', message: '同步码格式不对。' }
+  if (!parsed) return { action: 'none', message: '同步码格式不对。请确认复制了完整的同步码。' }
+  if (FINE_GRAINED_ONLY && !parsed.token.startsWith('github_pat_')) return { action: 'none', message: '请使用 Fine-grained token 创建的同步码。' }
   if (!cryptoReady()) return { action: 'none', message: '同步需要 HTTPS 或 localhost。' }
   suppressDirty = true
   try {
     const settings = await getSettings()
     const next: SyncConfig = {
       enabled: true,
-      bucket: parsed.bucket,
+      provider: 'gist',
+      gistId: parsed.gistId,
+      token: parsed.token,
       key: parsed.secret,
       deviceId: crypto.randomUUID(),
       dirty: false,
+      conflict: false,
     }
+    const remote = await fetchRemote({ ...settings, sync: next })
+    if (!remote) return { action: 'none', message: '找不到这个同步 Gist，可能已被删除，或同步码不完整。' }
     await updateSettings({ sync: next })
-    const updated = await getSettings()
-    const remote = await fetchRemote(updated).catch((err) => {
-      throw new Error(err instanceof Error ? err.message : '读取云端数据失败。')
-    })
-    if (!remote) {
-      await updateSync(updated, { dirty: true })
-      const result = await pushLocal({ force: true })
-      return { ...result, message: result.action === 'pushed' ? '这个同步码还没有云端数据，已把本机数据上传。' : result.message }
-    }
-    await applyRemote(updated, remote.payload, remote.meta)
+    await applyRemote(await getSettings(), remote.payload, remote.meta)
     return { action: 'pulled', message: '已连接，并用云端数据覆盖本机。', reload: true }
+  } catch (err) {
+    return { action: 'none', message: err instanceof Error ? err.message : '连接同步失败。' }
   } finally {
     suppressDirty = false
     lastApplyAt = Date.now()
@@ -503,13 +546,26 @@ export async function connectSync(code: string): Promise<SyncResult> {
 }
 
 export async function disableSync(): Promise<void> {
-  await updateSettings({ sync: undefined })
+  suppressDirty = true
+  try {
+    await updateSettings({ sync: undefined })
+  } finally {
+    suppressDirty = false
+    lastApplyAt = Date.now()
+  }
 }
 
 export async function bootSync(): Promise<void> {
   const settings = await getSettings()
   const sync = settings.sync
-  if (!sync?.enabled || !sync.bucket || !sync.key) {
+  // 旧版 KVdb 同步已停用：清掉旧配置，避免继续往只读/过期的桶里写。
+  if (sync?.enabled && sync.provider !== 'gist') {
+    suppressDirty = true
+    try { await updateSettings({ sync: undefined }) } finally { suppressDirty = false; lastApplyAt = Date.now() }
+    startSyncAuto()
+    return
+  }
+  if (!sync?.enabled || !sync.gistId || !sync.key || !sync.token) {
     startSyncAuto()
     return
   }
@@ -522,9 +578,7 @@ export async function bootSync(): Promise<void> {
         await applyRemote(settings, remote.payload, remote.meta)
       } else if (remoteNewer && remote.meta.deviceId !== sync.deviceId && (sync.dirty || localHasData)) {
         await updateSync(settings, { conflict: true })
-      } else if (!remoteNewer && sync.lastRemoteAt === undefined && !localHasData) {
-        await updateSync(settings, { lastRemoteAt: remote.meta.updatedAt })
-      } else if (sync.dirty || !remote) {
+      } else if (sync.dirty) {
         await pushLocal({ auto: true })
       }
     } else if (await hasLocalData()) {
@@ -534,6 +588,31 @@ export async function bootSync(): Promise<void> {
     // 同步失败不影响本地使用。
   }
   startSyncAuto()
+}
+
+function isEditing(): boolean {
+  if (typeof document === 'undefined') return false
+  if (document.querySelector('.modal-backdrop')) return true
+  const el = document.activeElement
+  if (!el) return false
+  const tag = el.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el as HTMLElement).isContentEditable
+}
+
+async function autoPull(): Promise<void> {
+  if (document.visibilityState !== 'visible' || isEditing()) return
+  if (pushing || pulling) return
+  const settings = await getSettings()
+  const sync = settings.sync
+  if (!sync?.enabled || sync.provider !== 'gist' || sync.dirty || sync.conflict || !sync.gistId || !sync.token) return
+  try {
+    const remote = await fetchRemote(settings)
+    if (remote && remote.meta.updatedAt > (sync.lastRemoteAt || 0) && remote.meta.deviceId !== sync.deviceId) {
+      await applyRemote(settings, remote.payload, remote.meta)
+    }
+  } catch {
+    // 静默失败，保留本地数据。
+  }
 }
 
 export function startSyncAuto(): void {
@@ -546,26 +625,11 @@ export function startSyncAuto(): void {
   } catch {
     // 自动脏标记失败时，仍可通过“立即同步”手动上传。
   }
-  const onVisible = () => {
-    if (document.visibilityState !== 'visible') return
-    void (async () => {
-      const settings = await getSettings()
-      const sync = settings.sync
-      if (!sync?.enabled || sync.dirty || sync.conflict || pushing || pulling) return
-      try {
-        const remote = await fetchRemote(settings)
-        if (remote && remote.meta.updatedAt > (sync.lastRemoteAt || 0) && remote.meta.deviceId !== sync.deviceId) {
-          await applyRemote(settings, remote.payload, remote.meta)
-          window.location.reload()
-        }
-      } catch {
-        // 静默失败，保留本地数据。
-      }
-    })()
-  }
+  const onVisible = () => { void autoPull() }
   document.addEventListener('visibilitychange', onVisible)
   window.addEventListener('online', onVisible)
-  if (navigator.onLine) window.setTimeout(onVisible, 2500)
+  window.setTimeout(onVisible, 2500)
+  window.setInterval(() => { void autoPull() }, 15_000)
 }
 
 export function isSyncReady(): boolean {
