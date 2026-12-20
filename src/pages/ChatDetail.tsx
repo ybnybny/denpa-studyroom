@@ -614,7 +614,10 @@ export function ChatDetail() {
                   <GradingCard
                     grading={message.grading}
                     onAsk={() => window.setTimeout(() => textareaRef.current?.focus(), 40)}
-                    onRephoto={() => { setPhotoMenuOpen(true) }}
+                    onRephoto={() => {
+                      if (mode !== 'grade') void setConversationMode(conversation.id, 'grade')
+                      setPhotoMenuOpen(true)
+                    }}
                   />
                   <MessageFoot role="assistant" createdAt={message.createdAt} content={message.content} onCopy={() => void copy(message.content)} onBranch={() => void branchWhole(message)} />
                 </div>
