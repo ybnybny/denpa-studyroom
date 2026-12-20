@@ -35,7 +35,7 @@ export function TaskAddModal({
   }, [open, defaultDate])
 
   const save = async () => {
-    if (!title.trim()) { setError('先写一件具体的小事。'); return }
+    if (!title.trim()) { setError('请填写任务标题。'); return }
     setSaving(true)
     setError('')
     try {
@@ -46,11 +46,11 @@ export function TaskAddModal({
         date,
         source: 'manual',
       })
-      toast('加好了。', 'success')
+      toast('任务已添加。', 'success')
       onCreated?.(task.id)
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : '没加上。')
+      setError(err instanceof Error ? err.message : '添加失败。')
     } finally {
       setSaving(false)
     }
@@ -61,11 +61,11 @@ export function TaskAddModal({
       open={open}
       onClose={onClose}
       eyebrow="新任务"
-      title="写一件今天能做完的小事"
+      title="添加任务"
       footer={(
         <>
           <Button variant="ghost" onClick={onClose}>取消</Button>
-          <Button onClick={save} loading={saving}>加上</Button>
+          <Button onClick={save} loading={saving}>添加</Button>
         </>
       )}
     >

@@ -34,11 +34,8 @@ import {
 } from '../lib/plans'
 import { setConversationMode } from '../lib/chat'
 import { formatCN, relativeDayLabel, todayStr, addDays } from '../lib/dates'
-import { pickByKey } from '../lib/pick'
-import { VOICE, type VoiceLine } from '../data/content'
 import { toast } from '../lib/bus'
 import { Markdown } from '../components/Markdown'
-import { RadioMascot } from '../components/Mascot'
 import {
   Button,
   Card,
@@ -49,15 +46,6 @@ import {
   Spinner,
 } from '../components/ui'
 import type { Plan, PlanDay, PlanPhase, StudyTask } from '../lib/types'
-
-const GOAL_PRESETS = [
-  '两周把 C++ 基础和 STL 打牢',
-  '把 CS61A 前两章学完，能写小项目',
-  '两周刷完洛谷二分题单',
-  '写完一部 galgame 的序章',
-  '系统读一遍《存在与时间》导论',
-  '每天一小时，把线性代数过一遍',
-]
 
 const LEVEL_OPTIONS = [
   { value: '零基础，从最基础的开始', label: '零基础' },
@@ -70,17 +58,13 @@ const DAY_OPTIONS = [7, 14]
 
 function stageLabel(stage: PlanProgressStage | null, mode: 'new' | 'continue'): string {
   if (mode === 'continue') {
-    if (stage === 'searching') return '正在翻资料……'
-    if (stage === 'saving') return '正在把新一程写进日程……'
-    return '正在排下一程……'
+    if (stage === 'searching') return '正在搜索教材和资料……'
+    if (stage === 'saving') return '正在生成每日任务……'
+    return '正在生成后续规划……'
   }
-  if (stage === 'searching') return '正在找配套资料……'
-  if (stage === 'saving') return '正在写成可打卡任务……'
-  return '正在把目标拆成每天……'
-}
-
-function pickVoice(lines: VoiceLine[], key: string): VoiceLine {
-  return pickByKey(lines, key)
+  if (stage === 'searching') return '正在搜索教材和资料……'
+  if (stage === 'saving') return '正在生成每日任务……'
+  return '正在拆解目标……'
 }
 
 function PlanTaskRow({ task, onCheckin }: { task: StudyTask; onCheckin: (id: string) => void }) {
@@ -228,14 +212,14 @@ export function PlanPage() {
         signal: controller.signal,
         onProgress: (s) => setStage(s),
       })
-      toast(`排好了：《${created.title}》。`, 'success')
+      toast(`已生成：《${created.title}》。`, 'success')
       resetForm()
       setCreating(false)
     } catch (err) {
       if (controller.signal.aborted) {
         toast('取消了。', 'info')
       } else {
-        const msg = err instanceof Error ? err.message : '这次没排出来，再试一次。'
+        const msg = err instanceof Error ? err.message : '生成失败，请重试。'
         setGenError(msg)
         pushToast({ text: msg, kind: 'error', duration: 6000 })
       }
@@ -261,13 +245,13 @@ export function PlanPage() {
     abortRef.current = controller
     try {
       const created = await continuePlan(plan, settings, (s) => setStage(s))
-      toast(`下一程排好了：《${created.title}》。`, 'success')
+      toast(`已生成后续规划：《${created.title}》。`, 'success')
       setCreating(false)
     } catch (err) {
       if (controller.signal.aborted) {
         toast('取消了。', 'info')
       } else {
-        pushToast({ text: err instanceof Error ? err.message : '这一程没排出来，再试一次。', kind: 'error', duration: 6000 })
+        pushToast({ text: err instanceof Error ? err.message : '生成失败，请重试。', kind: 'error', duration: 6000 })
       }
     } finally {
       abortRef.current = null
@@ -279,7 +263,7 @@ export function PlanPage() {
   const adjustByCheckins = async () => {
     if (!plan) return
     if (futureDays.length === 0) {
-      pushToast({ text: '这条规划已经到最后一天了，点“再排一程”吧。', kind: 'info' })
+      pushToast({ text: '这份规划已到最后一天，可以继续生成后续规划。', kind: 'info' })
       return
     }
     await runAdaptation({
@@ -294,7 +278,7 @@ export function PlanPage() {
     setBusyArchive(true)
     try {
       await archivePlan(plan.id)
-      toast('把这程收起来了。已完成的任务和笔记都还在。', 'success')
+      toast('已归档。已完成的任务和笔记会保留。', 'success')
       setArchiveOpen(false)
       setCreating(true)
       resetForm()
@@ -314,20 +298,15 @@ export function PlanPage() {
   return (
     <div className="plan-page page-enter">
       <PageHeader
-        eyebrow="ROADMAP"
         title="学习规划"
-        sub="不是写一份漂亮大纲。是每天打开就知道做什么、做到什么算完。"
         action={plan && !creating
-          ? <Button variant="outline" icon={<Sparkles size={15} />} onClick={() => { resetForm(); setCreating(true) }}>新排一程</Button>
+          ? <Button variant="outline" icon={<Sparkles size={15} />} onClick={() => { resetForm(); setCreating(true) }}>新建规划</Button>
           : undefined}
       />
 
       {generating && (
         <Card className="plan-generating">
-          <div className="plan-generating-art"><RadioMascot size={170} /></div>
-          <div className="eyebrow mono">{genMode === 'continue' ? 'NEXT SESSION' : 'TUNING THE SIGNAL'}</div>
           <h2>{stageLabel(stage, genMode)}</h2>
-          <p>{pickVoice(VOICE.loading, `plan-${genMode}-${stage || 'x'}`).text}</p>
           <div className="plan-stage-list">
             {(['searching', 'drafting', 'saving'] as PlanProgressStage[]).map((s, i) => {
               const order = ['searching', 'drafting', 'saving']
@@ -335,7 +314,7 @@ export function PlanPage() {
               return (
                 <div key={s} className={clsx('plan-stage', i <= currentIdx && 'is-on')}>
                   <span className="mono">{String(i + 1).padStart(2, '0')}</span>
-                  <span>{s === 'searching' ? '找配套资料' : s === 'drafting' ? '拆成每天的任务' : '写成可打卡的验收标准'}</span>
+                  <span>{s === 'searching' ? '搜索教材和资料' : s === 'drafting' ? '拆成每天的任务' : '生成验收标准'}</span>
                   {i < currentIdx && <Check size={14} />}
                   {i === currentIdx && <span className="signal-bars" aria-hidden="true"><i /><i /><i /></span>}
                 </div>
@@ -353,15 +332,10 @@ export function PlanPage() {
               <button type="button" className="text-link" onClick={() => { setCreating(false); setGenError('') }}>
                 <ChevronLeft size={14} /> 回到当前规划
               </button>
-              <p>新排一程会归档当前规划。已完成的任务、笔记和打卡都保留，未开始的旧任务会清掉。</p>
+              <p>新建规划会归档当前规划。已完成的任务、笔记和打卡会保留，未开始的旧任务会移除。</p>
             </div>
           )}
           <Card className="plan-form-card">
-            <div className="plan-form-head">
-              <div className="eyebrow mono">NEW ROUTE</div>
-              <h2>你想学什么，或者想做出什么？</h2>
-              <p>写具体一点。比如“两周把 C++ 指针和 STL 基础打牢”，比“学编程”好排得多。</p>
-            </div>
             <div className="form-stack">
               <label className="field">
                 <span className="field-label">目标</span>
@@ -374,11 +348,6 @@ export function PlanPage() {
                   maxLength={500}
                 />
               </label>
-              <div className="goal-presets">
-                {GOAL_PRESETS.map((preset) => (
-                  <button key={preset} type="button" className="chip" onClick={() => setGoal(preset)}>{preset}</button>
-                ))}
-              </div>
               <div className="form-grid-3">
                 <div className="field">
                   <span className="field-label">周期</span>
@@ -405,10 +374,9 @@ export function PlanPage() {
                   </div>
                 </div>
               </div>
-              {genError && <div className="error-box"><strong>这次没排成。</strong><p>{genError}</p></div>}
+              {genError && <div className="error-box"><strong>生成失败。</strong><p>{genError}</p></div>}
               <div className="plan-form-foot">
-                <p className="muted small">会先联网找资料，再按天排任务和验收标准。大概半分钟。排完自动同步到日程。</p>
-                <Button size="lg" onClick={generate} loading={generating} icon={<Target size={16} />}>开始排课</Button>
+                <Button size="lg" onClick={generate} loading={generating} icon={<Target size={16} />}>生成规划</Button>
               </div>
             </div>
           </Card>
@@ -420,7 +388,7 @@ export function PlanPage() {
           <Card className="plan-hero">
             <div className="plan-hero-top">
               <div>
-                <div className="eyebrow mono">ACTIVE ROUTE · {plan.days} 天</div>
+                <div className="eyebrow mono">{plan.days} 天</div>
                 <h2>{plan.title}</h2>
                 <p className="plan-goal">{plan.goal}</p>
                 <p className="plan-summary">{plan.summary}</p>
@@ -442,13 +410,13 @@ export function PlanPage() {
                 根据打卡调整
               </Button>
               <Button variant="outline" icon={<RotateCcw size={15} />} onClick={() => setContinueOpen(true)} loading={generating && genMode === 'continue'}>
-                再排一程
+                继续规划
               </Button>
               <span className="grow" />
-              <Button variant="ghost" icon={<Archive size={15} />} onClick={() => setArchiveOpen(true)}>收起来</Button>
+              <Button variant="ghost" icon={<Archive size={15} />} onClick={() => setArchiveOpen(true)}>归档</Button>
             </div>
             {futureDays.length === 0 && (
-              <p className="plan-end-note">这条规划已经走到最后一天了。想继续，就“再排一程”；想结束，就“收起来”。</p>
+              <p className="plan-end-note">这份规划已到最后一天。可以继续生成后续规划，或归档。</p>
             )}
           </Card>
 
@@ -456,9 +424,7 @@ export function PlanPage() {
             <section className="plan-section">
               <div className="section-head">
                 <div>
-                  <div className="eyebrow mono">CHECKPOINTS</div>
                   <h2 className="section-title">验收点</h2>
-                  <p className="section-sub">到了这天，回头看看有没有真的做到。没做到也没关系，调整就行。</p>
                 </div>
               </div>
               <Card className="checkpoint-card">
@@ -480,9 +446,7 @@ export function PlanPage() {
           <section className="plan-section">
             <div className="section-head">
               <div>
-                <div className="eyebrow mono">THE ROUTE</div>
                 <h2 className="section-title">阶段与每日安排</h2>
-                <p className="section-sub">当前阶段已展开。点某一天，能看到那天的任务和验收标准。</p>
               </div>
             </div>
             <div className="phases">
@@ -576,20 +540,20 @@ export function PlanPage() {
 
       <ConfirmDialog
         open={continueOpen}
-        title="再排一程？"
-        text="当前规划会归档。今天起按新排的一程走；已经做完的任务、笔记和打卡都保留。"
-        confirmLabel="排下一程"
-        cancelLabel="先不排"
+        title="继续生成后续规划？"
+        text="当前规划会归档。已完成的任务、笔记和打卡会保留。"
+        confirmLabel="继续排"
+        cancelLabel="取消"
         loading={generating && genMode === 'continue'}
         onConfirm={() => void regenerate()}
         onCancel={() => setContinueOpen(false)}
       />
       <ConfirmDialog
         open={archiveOpen}
-        title="把这程收起来？"
-        text="规划会归档，未开始的旧任务会从日程里拿掉。已完成的任务、笔记、复习卡都还在。"
-        confirmLabel="收起来"
-        cancelLabel="再想想"
+        title="归档这份规划？"
+        text="未开始的旧任务会从日程里移除。已完成的任务、笔记、复习卡会保留。"
+        confirmLabel="归档"
+        cancelLabel="取消"
         danger
         loading={busyArchive}
         onConfirm={() => void archive()}

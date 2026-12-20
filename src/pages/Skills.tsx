@@ -89,7 +89,7 @@ export function Skills() {
       level: 0,
       status: 'want',
       evidence: [],
-      note: '自己加的方向。还没开始也没关系。',
+      note: '手动添加的方向。',
       source: 'manual',
       createdAt: now,
       updatedAt: now,
@@ -110,7 +110,7 @@ export function Skills() {
     setDeleting(true)
     try {
       await db.skills.delete(deleteTarget.id)
-      toast('删掉了。', 'success')
+      toast('已删除。', 'success')
       setDeleteTarget(null)
     } finally {
       setDeleting(false)
@@ -122,20 +122,17 @@ export function Skills() {
   return (
     <div className="skills-page page-enter">
       <PageHeader
-        eyebrow="SKILL STACK"
-        title="知识技能栈"
-        sub="不是给自己贴标签。是把“我已经会什么、正在往哪走”摆出来，免得每次都从零开始怀疑自己。"
+        title="技能栈"
         action={<Button icon={<RefreshCw size={15} />} onClick={scan} loading={scanning}>重新扫描</Button>}
       />
 
-      <Card className="skills-summary">
-        <div>
-          <div className="eyebrow mono">CURRENT SIGNAL</div>
-          <h2>{total === 0 ? '还没有信号。' : `${groups.stack.length} 个技能节点，${groups.exploring.length} 个正在探索，${groups.want.length} 个想去的方向。`}</h2>
-          <p>扫描会看你的任务、笔记、打卡、批改和复习记录。没证据的东西不会硬写成“已掌握”。</p>
-        </div>
-        <div className="skills-summary-art"><RadioMascot size={125} /></div>
-      </Card>
+      {total > 0 && (
+        <Card className="skills-summary">
+          <div>
+            <h2>{`${groups.stack.length} 项技能，${groups.exploring.length} 项探索中，${groups.want.length} 个想学的方向`}</h2>
+          </div>
+        </Card>
+      )}
 
       {nodes !== undefined && total === 0 && (
         <Card className="empty-card">
@@ -156,9 +153,7 @@ export function Skills() {
         <section className="skills-section">
           <div className="section-head">
             <div>
-              <div className="eyebrow mono">STACK</div>
-              <h2 className="section-title">已经在身上的</h2>
-              <p className="section-sub">有证据的才放这里。Lv 只是刻度，不是考试。</p>
+              <h2 className="section-title">技能</h2>
             </div>
           </div>
           <div className="skill-grid">
@@ -197,9 +192,7 @@ export function Skills() {
         <section className="skills-section">
           <div className="section-head">
             <div>
-              <div className="eyebrow mono">EXPLORING</div>
-              <h2 className="section-title">正在探索</h2>
-              <p className="section-sub">还在门口看。不用急着变精通，先知道它长什么样。</p>
+              <h2 className="section-title">探索中</h2>
             </div>
           </div>
           <div className="direction-list">
@@ -227,9 +220,7 @@ export function Skills() {
       <section className="skills-section">
         <div className="section-head">
           <div>
-            <div className="eyebrow mono">DIRECTIONS</div>
-            <h2 className="section-title">想去的方向</h2>
-            <p className="section-sub">想学但还没开始的，放这里。它们不催你，也不会消失。</p>
+            <h2 className="section-title">想学的方向</h2>
           </div>
         </div>
         <div className="direction-list">
@@ -263,20 +254,11 @@ export function Skills() {
         </div>
       </section>
 
-      <Card className="skills-scan-cta">
-        <div>
-          <div className="eyebrow mono">SCAN</div>
-          <h3>学完一轮，回来扫一次。</h3>
-          <p>任务、笔记、批改、复习都会留下痕迹。扫描只读这些痕迹，不会读心。</p>
-        </div>
-        <Button icon={scanning ? undefined : <Sparkles size={15} />} onClick={scan} loading={scanning}>重新扫描</Button>
-      </Card>
-
       <ConfirmDialog
         open={!!deleteTarget}
-        title={`删掉「${deleteTarget?.title || ''}」？`}
-        text="只删掉这个节点，不会删你的任务和笔记。"
-        confirmLabel="删掉"
+        title={`删除「${deleteTarget?.title || ''}」？`}
+        text="只删除这个节点，不会删除任务和笔记。"
+        confirmLabel="删除"
         danger
         loading={deleting}
         onConfirm={() => void remove()}

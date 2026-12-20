@@ -66,7 +66,7 @@ export function ExerciseDetail() {
       <Card className="empty-card">
         <EmptyState
           title="这套习题找不到了"
-          text="可能被删掉了，或者链接不对。"
+        text="可能已被删除，或链接有误。"
           action={<Button onClick={() => navigate('/exercises')}>回到习题列表</Button>}
         />
       </Card>
@@ -90,12 +90,12 @@ export function ExerciseDetail() {
       if (updated && actual === 'done' && !wasAllDone && updated.problems.every((p) => p.status === 'done')) {
         toast('这套做完了。今日任务也自动打勾了。', 'success')
       } else if (actual === 'stuck') {
-        toast('记下了。卡住的地方可以点“加入复习”。', 'info')
+    toast('已标记为卡住。可以加入复习。', 'info')
       } else if (actual === 'done') {
-        toast('做完了。+5 电波值。', 'success')
+    toast('已完成。+5 经验。', 'success')
       }
     } catch (err) {
-      pushToast({ text: err instanceof Error ? err.message : '状态没改成。', kind: 'error' })
+      pushToast({ text: err instanceof Error ? err.message : '更新失败。', kind: 'error' })
     }
   }
 
@@ -107,7 +107,7 @@ export function ExerciseDetail() {
         toast('加入复习了。过几天会再见到它。', 'success')
       }
     } catch (err) {
-      pushToast({ text: err instanceof Error ? err.message : '没加进复习。', kind: 'error' })
+      pushToast({ text: err instanceof Error ? err.message : '加入复习失败。', kind: 'error' })
     }
   }
 
@@ -115,7 +115,7 @@ export function ExerciseDetail() {
     setDeleting(true)
     try {
       await deleteProblemSet(set.id)
-      toast('删掉了。', 'success')
+      toast('已删除。', 'success')
       navigate('/exercises')
     } finally {
       setDeleting(false)
@@ -131,7 +131,7 @@ export function ExerciseDetail() {
     <div className="exercise-detail page-enter">
       <header className="exercise-head">
         <div>
-          <div className="eyebrow mono">PROBLEM SET · {set.source === 'oj' ? 'OJ' : 'AI'} · {set.difficulty}</div>
+          <div className="eyebrow mono">{set.source === 'oj' ? 'OJ 真题' : 'AI 自编'} · {set.difficulty}</div>
           <h1>{set.title}</h1>
           <p className="exercise-sub">{set.topic} · {formatTimestamp(set.createdAt)} 生成</p>
         </div>
@@ -145,7 +145,7 @@ export function ExerciseDetail() {
         <div className="set-overview-top">
           <div>
             <span className="mono">{stats.done} / {stats.total} 做完</span>
-            <p>{allDone ? '全套做完了。' : stats.stuck ? `还有 ${stats.stuck} 道卡着。卡住也算进度。` : '一套题，一道一道来。'}</p>
+            <p>{allDone ? '全部完成。' : stats.stuck ? `还有 ${stats.stuck} 道卡住。` : ''}</p>
           </div>
           <span className="set-overview-percent mono">{percent}%</span>
         </div>
@@ -153,7 +153,7 @@ export function ExerciseDetail() {
         {allDone && (
           <div className="set-complete">
             <CheckCircle2 size={18} />
-            <span>全部做完。今日任务已自动打勾；想再巩固，可以把卡过的题加入复习。</span>
+            <span>全部完成，今日任务已打勾。</span>
             {set.taskId && <Button variant="outline" size="sm" onClick={() => openCheckin(set.taskId!)}>看看今日任务</Button>}
           </div>
         )}
@@ -181,7 +181,6 @@ export function ExerciseDetail() {
 
             {problem.source === 'oj' ? (
               <div className="problem-oj">
-                {problem.why && <p className="problem-why">{problem.why}</p>}
                 {problem.url && (
                   <a className="oj-go" href={problem.url} target="_blank" rel="noreferrer noopener">
                     去 OJ 做这道题 <ExternalLink size={14} />
@@ -196,13 +195,13 @@ export function ExerciseDetail() {
 
             {problem.hint && (
               <details className="problem-extra">
-                <summary><Lightbulb size={15} /> 看提示（只给方向）</summary>
+            <summary><Lightbulb size={15} /> 提示</summary>
                 <div className="problem-extra-body"><Markdown content={problem.hint} compact /></div>
               </details>
             )}
             {problem.answer && (
               <details className="problem-extra">
-                <summary><Eye size={15} /> 看答案和解析</summary>
+            <summary><Eye size={15} /> 答案与解析</summary>
                 <div className="problem-extra-body">
                   <div className="eyebrow mono">答案</div>
                   <Markdown content={problem.answer} compact />
@@ -216,7 +215,7 @@ export function ExerciseDetail() {
               </details>
             )}
             {problem.source === 'oj' && !problem.hint && !problem.answer && (
-              <p className="muted small">这道题没有附提示。卡住了可以回聊天里问小灯。</p>
+            <p className="muted small">这道题没有提示。可以在对话里继续问。</p>
             )}
 
             <div className="problem-actions">
@@ -245,23 +244,11 @@ export function ExerciseDetail() {
         ))}
       </div>
 
-      <Card className="exercise-foot">
-        <div>
-          <div className="eyebrow mono">AFTER THE SET</div>
-          <h3>做完了，然后呢？</h3>
-          <p>把卡住的题加入复习；或者去聊天里问“这题为什么错”。如果整套都顺，再出一组更难的。</p>
-        </div>
-        <div className="empty-actions">
-          <Button variant="outline" icon={<Sparkles size={15} />} onClick={nextSet}>再出一组</Button>
-          <Button variant="ghost" onClick={() => navigate('/review')}>去复习</Button>
-        </div>
-      </Card>
-
       <ConfirmDialog
         open={confirmDelete}
-        title="删掉这套习题？"
-        text="题目和已标记的进度会一起删掉。今日任务还在，可以自己去打卡。"
-        confirmLabel="删掉"
+        title="删除这套习题？"
+        text="题目和进度会一起删除。今日任务仍保留。"
+        confirmLabel="删除"
         danger
         loading={deleting}
         onConfirm={() => void remove()}

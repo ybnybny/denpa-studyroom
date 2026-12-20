@@ -16,7 +16,6 @@ import { Notes } from './pages/Notes'
 import { NoteDetail } from './pages/NoteDetail'
 import { Skills } from './pages/Skills'
 import { Translate } from './pages/Translate'
-import { Resources } from './pages/Resources'
 import { Me } from './pages/Me'
 import { Focus } from './pages/Focus'
 
@@ -26,15 +25,14 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
     return { error }
   }
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('[电波自习室] render error', error, info)
+    console.error('[自习室] render error', error, info)
   }
   render() {
     if (this.state.error) {
       return (
         <div className="fatal-screen">
-          <div className="fatal-mark">FM 87.6</div>
-          <h1>电台卡了一下。</h1>
-          <p>不是你的问题。刷新页面一般就好了；你的记录都在本机，不会丢。</p>
+          <h1>页面出错了</h1>
+          <p>刷新页面重试。你的记录保存在本机，不会丢。</p>
           <p className="fatal-detail mono">{this.state.error.message}</p>
           <button type="button" className="btn btn-primary btn-md" onClick={() => window.location.reload()}>刷新重试</button>
         </div>
@@ -46,7 +44,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 
 function AppRoutes() {
   const { settings } = useApp()
-  if (!settings.onboarded || !settings.apiKey.trim()) {
+  if (!settings.apiKey.trim()) {
     return <Onboarding />
   }
   return (
@@ -63,7 +61,6 @@ function AppRoutes() {
         <Route path="/notes" element={<Notes />} />
         <Route path="/skills" element={<Skills />} />
         <Route path="/translate" element={<Translate />} />
-        <Route path="/resources" element={<Resources />} />
         <Route path="/me" element={<Me />} />
       </Route>
       <Route path="/chat/:id" element={<ChatDetail />} />

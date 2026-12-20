@@ -37,7 +37,6 @@ import { toast } from '../lib/bus'
 import { formatTimestamp } from '../lib/dates'
 import { MODE_META, STATES } from '../data/content'
 import { Markdown } from '../components/Markdown'
-import { RadioMascot } from '../components/Mascot'
 import { ChatImageGrid, GradingCard, MessageFoot, ToolEvents } from '../components/ChatParts'
 import {
   Button,
@@ -48,21 +47,6 @@ import {
   Spinner,
 } from '../components/ui'
 import type { ChatMessage, ChatMode, ImageAttachment, ToolEvent } from '../lib/types'
-
-const SUGGESTIONS: Record<Exclude<ChatMode, 'grade'>, string[]> = {
-  guide: [
-    '这个概念我没懂，带我想一遍。',
-    '这道题我卡住了，先别给答案，给我一点提示。',
-    '我觉得我的思路有问题，帮我找找从哪一步开始偏的。',
-    '帮我把这个知识点拆成三步来理解。',
-  ],
-  direct: [
-    '直接告诉我这道题怎么做，先给答案。',
-    '用最短的话讲清这个概念，配一个例子。',
-    '这段代码哪里错了？直接说改法。',
-    '把这一段教材翻译成人话。',
-  ],
-}
 
 function toolFromLive(name: string, input: unknown): ToolEvent {
   return {
@@ -307,7 +291,7 @@ export function ChatDetail() {
       },
       onThinking: (active) => {
         setThinking(active)
-        if (active) setStatus('小灯在想一想……')
+    if (active) setStatus('正在思考……')
       },
       onStatus: (value) => setStatus(value),
       onToolStart: (name, input) => {
@@ -328,9 +312,9 @@ export function ChatDetail() {
         callbacks,
         signal: controller.signal,
       })
-      if (result.error === '已停止。') pushToast({ text: '已停止。你说到哪算哪。', kind: 'info' })
+      if (result.error === '已停止。') pushToast({ text: '已停止。', kind: 'info' })
     } catch (err) {
-      pushToast({ text: err instanceof Error ? err.message : '这次没发出去。', kind: 'error', duration: 5000 })
+      pushToast({ text: err instanceof Error ? err.message : '发送失败。', kind: 'error', duration: 5000 })
     } finally {
       abortRef.current = null
       setSending(false)
@@ -364,7 +348,7 @@ export function ChatDetail() {
 
   const copy = async (content: string) => {
     const ok = await copyToClipboard(content)
-    pushToast({ text: ok ? '复制了。' : '没复制上，手动选一下吧。', kind: ok ? 'success' : 'warn', duration: 1600 })
+    pushToast({ text: ok ? '已复制。' : '复制失败。', kind: ok ? 'success' : 'warn', duration: 1600 })
   }
 
   const branchWhole = async (message: ChatMessage) => {
@@ -379,7 +363,7 @@ export function ChatDetail() {
       })
       navigate(`/chat/${branch.id}`)
     } catch (err) {
-      pushToast({ text: err instanceof Error ? err.message : '没开成分支。', kind: 'error' })
+      pushToast({ text: err instanceof Error ? err.message : '创建分支失败。', kind: 'error' })
     }
   }
 
@@ -396,7 +380,7 @@ export function ChatDetail() {
       window.getSelection()?.removeAllRanges()
       navigate(`/chat/${branch.id}`)
     } catch (err) {
-      pushToast({ text: err instanceof Error ? err.message : '没开成分支。', kind: 'error' })
+      pushToast({ text: err instanceof Error ? err.message : '创建分支失败。', kind: 'error' })
     }
   }
 
@@ -407,7 +391,7 @@ export function ChatDetail() {
       setUndoneIds((prev) => new Set(prev).add(event.id))
       pushToast({ text: '撤销了。', kind: 'success' })
     } catch (err) {
-      pushToast({ text: err instanceof Error ? err.message : '撤销没成功。', kind: 'error' })
+      pushToast({ text: err instanceof Error ? err.message : '撤销失败。', kind: 'error' })
     }
   }
 
@@ -417,7 +401,7 @@ export function ChatDetail() {
     try {
       await generateNoteNow(conversation.id)
     } catch (err) {
-      pushToast({ text: err instanceof Error ? err.message : '笔记没整理出来。', kind: 'error' })
+      pushToast({ text: err instanceof Error ? err.message : '整理失败。', kind: 'error' })
     } finally {
       setNoteBusy(false)
     }
@@ -427,7 +411,7 @@ export function ChatDetail() {
     if (!conversation) return
     await renameConversation(conversation.id, titleDraft)
     setMenuOpen(false)
-    pushToast({ text: '标题改好了。', kind: 'success' })
+    pushToast({ text: '标题已保存。', kind: 'success' })
   }
 
   const doArchive = async () => {
@@ -436,12 +420,12 @@ export function ChatDetail() {
     try {
       if (conversation.archived) {
         await unarchiveConversation(conversation.id)
-        toast('回到列表了。', 'success')
+        toast('已取消归档。', 'success')
         setConfirm(null)
         setMenuOpen(false)
       } else {
         await archiveConversation(conversation.id)
-        toast('归档了。想找的时候能在“已归档”里翻到。', 'success')
+        toast('已归档。', 'success')
         setConfirm(null)
         setMenuOpen(false)
         navigate('/chat')
@@ -456,7 +440,7 @@ export function ChatDetail() {
     setBusy(true)
     try {
       await deleteConversation(conversation.id)
-      toast('删掉了。', 'success')
+      toast('已删除。', 'success')
       setConfirm(null)
       setMenuOpen(false)
       navigate('/chat')
@@ -468,7 +452,7 @@ export function ChatDetail() {
   if (data === undefined) {
     return (
       <div className="chat-screen">
-        <div className="chat-loading"><Spinner label="正在接通频道……" /></div>
+        <div className="chat-loading"><Spinner label="加载中……" /></div>
       </div>
     )
   }
@@ -482,8 +466,7 @@ export function ChatDetail() {
           </div>
         </header>
         <div className="chat-loading">
-          <RadioMascot size={150} />
-          <p>这段对话可能被删掉了。</p>
+          <p>这段对话不存在或已被删除。</p>
           <Button onClick={() => navigate('/chat')}>回到答疑列表</Button>
         </div>
       </div>
@@ -503,7 +486,7 @@ export function ChatDetail() {
             <h1 className="chat-title">{conversation.title || '新对话'}</h1>
             <div className="chat-title-meta mono">
               {conversation.archived ? '已归档 · ' : ''}{latestMode.name}
-              {conversation.branch ? ' · 支线' : ''}
+              {conversation.branch ? ' · 分支' : ''}
             </div>
           </div>
         </div>
@@ -525,7 +508,6 @@ export function ChatDetail() {
           size="sm"
           ariaLabel="答疑模式"
         />
-        <span className="chat-mode-hint">{latestMode.description}</span>
       </div>
 
       <div className="chat-scroll" ref={scrollRef}>
@@ -534,7 +516,7 @@ export function ChatDetail() {
             <details className="branch-context" open={branch.selectedText.length < 360}>
               <summary>
                 <GitBranch size={15} />
-                <span>{branch.wholeMessage ? '从这条回复分出的支线' : '从圈选的这段话分出的支线'}</span>
+                <span>{branch.wholeMessage ? '从这条回复分出的分支' : '从选中的内容分出的分支'}</span>
                 <span className="branch-source">《{branch.sourceConversationTitle}》</span>
               </summary>
               <blockquote>{branch.selectedText}</blockquote>
@@ -550,32 +532,12 @@ export function ChatDetail() {
 
           {messages.length === 0 && !sending && (
             <div className="chat-empty">
-              <RadioMascot size={160} />
-              <div className="eyebrow mono">{branch ? '支线已接上' : STATES.chat.empty.title}</div>
-              <h2>{branch ? '围绕上面这段，问吧。' : STATES.chat.empty.text}</h2>
-              <p className="chat-empty-mode">{latestMode.description}</p>
+              <h2>{branch ? '围绕上面这段提问' : STATES.chat.empty.title}</h2>
               {mode === 'grade' ? (
                 <div className="chat-empty-actions">
-                  <Button icon={<Camera size={16} />} onClick={() => setPhotoMenuOpen(true)}>拍作业 / 传图片</Button>
-                  <Button variant="outline" onClick={() => { void changeMode('direct') }}>先问点别的</Button>
+                  <Button icon={<Camera size={16} />} onClick={() => setPhotoMenuOpen(true)}>上传作业图片</Button>
                 </div>
-              ) : (
-                <div className="suggestion-list">
-                  {SUGGESTIONS[mode === 'guide' ? 'guide' : 'direct'].map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      className="suggestion-chip"
-                      onClick={() => {
-                        setText(s)
-                        window.setTimeout(() => textareaRef.current?.focus(), 60)
-                      }}
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              )}
+              ) : null}
             </div>
           )}
 
@@ -596,9 +558,9 @@ export function ChatDetail() {
             if (message.kind === 'error') {
               return (
                 <div key={message.id} className="msg msg-assistant msg-error" data-message-id={message.id} data-message-role="assistant">
-                  <div className="msg-assistant-head"><span className="assistant-mark"><Sparkles size={13} /></span><span>小灯</span></div>
+                  <div className="msg-assistant-head"><span className="assistant-mark"><Sparkles size={13} /></span><span>AI</span></div>
                   <div className="error-box">
-                    <strong>这次没接通。</strong>
+                    <strong>请求失败</strong>
                     <p>{message.error || message.content || '出了点问题。'}</p>
                   </div>
                   {message.toolEvents && message.toolEvents.length > 0 && (
@@ -610,7 +572,7 @@ export function ChatDetail() {
             if (message.kind === 'grading' && message.grading) {
               return (
                 <div key={message.id} className="msg msg-assistant msg-grading" data-message-id={message.id} data-message-role="assistant">
-                  <div className="msg-assistant-head"><span className="assistant-mark"><Sparkles size={13} /></span><span>小灯 · 批改</span></div>
+                  <div className="msg-assistant-head"><span className="assistant-mark"><Sparkles size={13} /></span><span>批改</span></div>
                   <GradingCard
                     grading={message.grading}
                     onAsk={() => window.setTimeout(() => textareaRef.current?.focus(), 40)}
@@ -627,7 +589,7 @@ export function ChatDetail() {
               <div key={message.id} className="msg msg-assistant" data-message-id={message.id} data-message-role="assistant">
                 <div className="msg-assistant-head">
                   <span className="assistant-mark"><Sparkles size={13} /></span>
-                  <span>小灯</span>
+                  <span>AI</span>
                 </div>
                 <Markdown content={message.content} />
                 {message.toolEvents && message.toolEvents.length > 0 && (
@@ -642,13 +604,13 @@ export function ChatDetail() {
             <div className="msg msg-assistant msg-streaming">
               <div className="msg-assistant-head">
                 <span className="assistant-mark"><Sparkles size={13} /></span>
-                <span>小灯</span>
+                <span>AI</span>
                 <span className="streaming-dots" aria-hidden="true"><i /><i /><i /></span>
               </div>
               {isGradePending && !streamingText && (
                 <div className="streaming-pending">
                   <span className="signal-bars" aria-hidden="true"><i /><i /><i /></span>
-                  <span>{status || '小灯在批改作业……'}</span>
+                  <span>{status || '正在批改作业……'}</span>
                 </div>
               )}
               {streamingText && <Markdown content={streamingText} />}
@@ -658,7 +620,7 @@ export function ChatDetail() {
               {!isGradePending && !streamingText && (
                 <div className="streaming-pending">
                   <span className="signal-bars" aria-hidden="true"><i /><i /><i /></span>
-                  <span>{status || (thinking ? '小灯在想一想……' : '小灯在接收……')}</span>
+                  <span>{status || (thinking ? '正在思考……' : '正在接收……')}</span>
                 </div>
               )}
             </div>
@@ -670,7 +632,7 @@ export function ChatDetail() {
       {selection && !sending && (
         <div className="selection-bar">
           <div className="selection-copy">
-            <span className="mono">已圈选</span>
+            <span className="mono">已选中</span>
             <p>“{selection.text.replace(/\s+/g, ' ').slice(0, 80)}{selection.text.length > 80 ? '…' : ''}”</p>
           </div>
           <div className="selection-actions">
@@ -700,7 +662,7 @@ export function ChatDetail() {
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}
             onPaste={(e) => void onPaste(e)}
-            placeholder={mode === 'grade' ? '拍清楚题目和步骤。看不清的地方我会标出来。' : STATES.chat.placeholder}
+            placeholder={mode === 'grade' ? '上传作业图片，或输入问题' : STATES.chat.placeholder}
             rows={1}
             maxLength={12000}
             aria-label="输入消息"
@@ -737,13 +699,13 @@ export function ChatDetail() {
         <div className="photo-menu">
           <button type="button" className="photo-option" onClick={() => { cameraRef.current?.click(); setPhotoMenuOpen(false) }}>
             <Camera size={22} />
-            <span><strong>拍照</strong><em>拍作业、题目、课本都行</em></span>
+            <span><strong>拍照</strong><em>最多 4 张</em></span>
           </button>
           <button type="button" className="photo-option" onClick={() => { galleryRef.current?.click(); setPhotoMenuOpen(false) }}>
             <ImageIcon size={22} />
             <span><strong>从相册选</strong><em>一次最多 4 张</em></span>
           </button>
-          <p className="muted small">图片会先在这台设备上压小一点，再发给 AI。看不清的地方它会标出来，不会硬猜。</p>
+          <p className="muted small">图片会先压缩，再发给 AI。</p>
         </div>
       </Modal>
 
@@ -771,14 +733,14 @@ export function ChatDetail() {
               <Button variant="outline" onClick={saveTitle} disabled={!titleDraft.trim()}>保存</Button>
             </div>
           </label>
-          <p className="muted small">归档只是收起来；删除会连对话和图片一起删掉，找不回来。</p>
+          <p className="muted small">归档后可在“已归档”找到。删除会同时删除对话和图片。</p>
         </div>
       </Modal>
 
       <ConfirmDialog
         open={confirm === 'archive'}
         title={conversation.archived ? '取消归档？' : STATES.confirm.archive.title}
-        text={conversation.archived ? '它会回到“进行中”列表。' : STATES.confirm.archive.text}
+        text={conversation.archived ? '会恢复到“进行中”列表。' : STATES.confirm.archive.text}
         confirmLabel={conversation.archived ? '取消归档' : STATES.confirm.archive.confirm}
         cancelLabel={STATES.confirm.archive.cancel}
         loading={busy}

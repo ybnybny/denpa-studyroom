@@ -26,7 +26,6 @@ import type { ScheduleCategory, ScheduleEvent } from '../lib/types'
 import { TaskCard } from '../components/TaskCard'
 import { TaskAddModal } from '../components/TaskAddModal'
 import { Button, Card, ConfirmDialog, EmptyState, IconButton, Modal, PageHeader } from '../components/ui'
-import { RadioMascot } from '../components/Mascot'
 
 const CATEGORY_LABEL: Record<ScheduleCategory, string> = {
   study: '学习',
@@ -86,8 +85,8 @@ function EventEditor({
   }, [event, defaultDate])
 
   const save = async () => {
-    if (!title.trim()) { setError('先写个标题。'); return }
-    if (!date) { setError('选一下日期。'); return }
+    if (!title.trim()) { setError('请填写标题。'); return }
+    if (!date) { setError('请选择日期。'); return }
     if (startTime && endTime && endTime < startTime) { setError('结束时间不能早于开始时间。'); return }
     setSaving(true)
     setError('')
@@ -103,7 +102,7 @@ function EventEditor({
           repeatUntil: repeat === 'weekly' ? (repeatUntil || null) : null,
           note: note.trim() || null,
         })
-        toast('日程改好了。', 'success')
+    toast('日程已保存。', 'success')
       } else {
         await addSchedule({
           title: title.trim(),
@@ -116,11 +115,11 @@ function EventEditor({
           note: note.trim() || undefined,
           source: 'manual',
         })
-        toast('记进日程了。', 'success')
+        toast('日程已添加。', 'success')
       }
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : '没存上。')
+      setError(err instanceof Error ? err.message : '保存失败。')
     } finally {
       setSaving(false)
     }
@@ -131,11 +130,11 @@ function EventEditor({
     setSaving(true)
     try {
       await deleteSchedule(current.id)
-      toast('删掉了。', 'success')
+    toast('已删除。', 'success')
       setConfirmDelete(false)
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : '没删成。')
+      setError(err instanceof Error ? err.message : '删除失败。')
     } finally {
       setSaving(false)
     }
@@ -147,13 +146,13 @@ function EventEditor({
         open={!!event}
         onClose={onClose}
         eyebrow={current ? '改日程' : '新日程'}
-        title={current ? current.title : '加一条固定安排'}
+        title={current ? current.title : '添加日程'}
         footer={(
           <>
-            {current && <Button variant="ghost" icon={<Trash2 size={15} />} onClick={() => setConfirmDelete(true)}>删掉</Button>}
+            {current && <Button variant="ghost" icon={<Trash2 size={15} />} onClick={() => setConfirmDelete(true)}>删除</Button>}
             <span className="grow" />
             <Button variant="ghost" onClick={onClose}>取消</Button>
-            <Button onClick={save} loading={saving}>{current ? '保存' : '记进去'}</Button>
+            <Button onClick={save} loading={saving}>{current ? '保存' : '添加'}</Button>
           </>
         )}
       >
@@ -200,16 +199,16 @@ function EventEditor({
           )}
           <label className="field">
             <span className="field-label">备注（可不写）</span>
-            <textarea className="textarea" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="教室、要带的东西、老师留的页面……" maxLength={300} />
+            <textarea className="textarea" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="地点、要带的东西等" maxLength={300} />
           </label>
           {error && <p className="form-error">{error}</p>}
         </div>
       </Modal>
       <ConfirmDialog
         open={confirmDelete}
-        title="删掉这条日程？"
-        text={current?.repeat === 'weekly' ? '这是一条每周重复的日程，会整条删掉。' : '删掉之后找不回来。'}
-        confirmLabel="删掉"
+        title="删除这条日程？"
+        text={current?.repeat === 'weekly' ? '这是每周重复的日程，会删除整条重复安排。' : '删除后无法恢复。'}
+        confirmLabel="删除"
         danger
         loading={saving}
         onConfirm={() => void remove()}
@@ -261,7 +260,7 @@ export function Schedule() {
       const result = await generateTodayTasks({ settings })
       toast(result.summary || '今天的安排排好了。', 'success')
     } catch (err) {
-      pushToast({ text: err instanceof Error ? err.message : '这次没排出来。', kind: 'error' })
+      pushToast({ text: err instanceof Error ? err.message : '安排失败。', kind: 'error' })
     } finally {
       setGenerating(false)
     }
@@ -279,9 +278,7 @@ export function Schedule() {
   return (
     <div className="schedule-page page-enter">
       <PageHeader
-        eyebrow="SCHEDULE"
         title="日程"
-        sub="课、考试、固定安排都放这里。也可以直接对小灯说：把周三的课挪到周四晚上八点。"
         action={<Button icon={<CalendarPlus size={16} />} onClick={() => setEventEditor('new')}>加日程</Button>}
       />
 
@@ -325,19 +322,17 @@ export function Schedule() {
         <div className="week-legend mono">
           <span><i className="dot-event" /> 日程</span>
           <span><i className="dot-task" /> 待办任务</span>
-          <span className="week-legend-tip">点上面任意一天看当天安排</span>
         </div>
       </Card>
 
       <div className="schedule-day-head">
         <div>
-          <div className="eyebrow mono">DAY VIEW</div>
           <h2>{relativeDayLabel(selected, today)} · {formatCN(selected)}</h2>
         </div>
         <div className="head-actions">
           <Button variant="outline" size="sm" icon={<Plus size={14} />} onClick={() => setTaskAddOpen(true)}>加任务</Button>
           {selected === today && (
-            <Button variant="ghost" size="sm" icon={<CalendarDays size={14} />} onClick={arrangeToday} loading={generating}>让电台安排今天</Button>
+            <Button variant="ghost" size="sm" icon={<CalendarDays size={14} />} onClick={arrangeToday} loading={generating}>自动安排今天</Button>
           )}
         </div>
       </div>
@@ -352,7 +347,6 @@ export function Schedule() {
             <Card className="empty-card is-small">
               <EmptyState
                 title="这天没有固定安排"
-                text="有课、有考试、有约，就记一条。没有也不丢人。"
                 action={<Button variant="outline" size="sm" icon={<Plus size={14} />} onClick={() => setEventEditor('new')}>加一条日程</Button>}
               />
             </Card>
@@ -382,7 +376,7 @@ export function Schedule() {
           </div>
           {overdue.length > 0 && (
             <div className="overdue-block">
-              <div className="overdue-title mono">欠着的 · {overdue.length}</div>
+              <div className="overdue-title mono">未完成 · {overdue.length}</div>
               <div className="task-list">
                 {overdue.map((task) => <TaskCard key={task.id} task={task} showDate />)}
               </div>
@@ -391,13 +385,11 @@ export function Schedule() {
           {dayTasks.length === 0 ? (
             <Card className="empty-card is-small">
               <EmptyState
-                illustration={<RadioMascot size={110} />}
                 title="这天还没有任务"
-                text="可以加一条，也可以让电台根据规划安排。"
                 action={(
                   <div className="empty-actions">
                     <Button variant="outline" size="sm" icon={<Plus size={14} />} onClick={() => setTaskAddOpen(true)}>加任务</Button>
-                    {selected === today && <Button size="sm" icon={<CalendarDays size={14} />} onClick={arrangeToday} loading={generating}>让电台安排</Button>}
+                    {selected === today && <Button size="sm" icon={<CalendarDays size={14} />} onClick={arrangeToday} loading={generating}>自动安排</Button>}
                   </div>
                 )}
               />
@@ -413,10 +405,9 @@ export function Schedule() {
       <Card className="schedule-chat-hint">
         <MessageSquare size={18} />
         <div>
-          <strong>不想自己点？直接说一句。</strong>
-          <p>“把周三的课挪到周四晚上八点”“明天下午加一个小时刷题”“把今天最难的题排到上午”。</p>
+          <p>也可以直接在对话里说：“把周三的课挪到周四 19:00”。</p>
         </div>
-        <Button variant="outline" size="sm" onClick={askTutorToEdit}>去和小灯说</Button>
+        <Button variant="outline" size="sm" onClick={askTutorToEdit}>去对话</Button>
       </Card>
 
       <EventEditor event={eventEditor} defaultDate={selected} onClose={() => setEventEditor(null)} />

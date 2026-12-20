@@ -63,12 +63,11 @@ export function CheckinSheet({
         difficulty: difficulty as 1 | 2 | 3 | 4 | 5 | undefined,
         note: finalNote || undefined,
       })
-      const line = status === 'done' ? STATES.checkin.doneLine : status === 'partial' ? STATES.checkin.halfLine : STATES.checkin.missedLine
-      toast(line, status === 'done' ? 'success' : 'info')
+      toast(status === 'done' ? '已记录：完成。' : status === 'partial' ? '已记录：完成一半。' : '已记录：没做。', status === 'done' ? 'success' : 'info')
       onSaved({ task: result.task, checkin: result.checkin, xpDelta: result.xpDelta, status: result.task.status })
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : '没记上，再试一次。')
+      setError(err instanceof Error ? err.message : '保存失败，请重试。')
     } finally {
       setSaving(false)
     }
@@ -89,16 +88,16 @@ export function CheckinSheet({
   }
 
   const statusOptions: { value: TaskStatus; label: string; icon: typeof Check; hint: string }[] = [
-    { value: 'done', label: STATES.checkin.done, icon: Check, hint: '验收标准达到了' },
-    { value: 'partial', label: STATES.checkin.half, icon: CircleDashed, hint: '做了，但没做完' },
-    { value: 'skipped', label: STATES.checkin.missed, icon: MinusCircle, hint: '今天没动' },
+    { value: 'done', label: STATES.checkin.done, icon: Check, hint: '' },
+    { value: 'partial', label: STATES.checkin.half, icon: CircleDashed, hint: '' },
+    { value: 'skipped', label: STATES.checkin.missed, icon: MinusCircle, hint: '' },
   ]
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      eyebrow={STATES.acceptance.label}
+      eyebrow="打卡"
       title={STATES.checkin.prompt}
       footer={(
         <>
@@ -106,8 +105,8 @@ export function CheckinSheet({
             <Button variant="ghost" onClick={reset} disabled={saving}>撤销打卡</Button>
           )}
           <span className="grow" />
-          <Button variant="ghost" onClick={onClose} disabled={saving}>先不记</Button>
-          <Button onClick={save} loading={saving}>记下来</Button>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>取消</Button>
+          <Button onClick={save} loading={saving}>保存</Button>
         </>
       )}
     >
@@ -116,7 +115,7 @@ export function CheckinSheet({
           <div className="checkin-task">
             <h3>{task.title}</h3>
             <p className="checkin-acceptance"><span className="mono small">验收</span> {task.acceptance}</p>
-            <p className="muted small">计划 {task.minutes} 分钟 · 完成可得 {task.xp} 电波值</p>
+            <p className="muted small">计划 {task.minutes} 分钟 · 完成可得 {task.xp} 经验</p>
           </div>
           <div className="checkin-options">
             {statusOptions.map((opt) => {
@@ -131,7 +130,7 @@ export function CheckinSheet({
                   <Icon size={20} />
                   <span>
                     <strong>{opt.label}</strong>
-                    <em>{opt.hint}</em>
+                    {opt.hint && <em>{opt.hint}</em>}
                   </span>
                 </button>
               )
@@ -172,7 +171,7 @@ export function CheckinSheet({
             </div>
           </div>
           <div className="checkin-field">
-            <label className="field-label" htmlFor="checkin-note">留一句话（可不写）</label>
+            <label className="field-label" htmlFor="checkin-note">备注（可选）</label>
             <textarea
               id="checkin-note"
               className="textarea"
@@ -182,12 +181,12 @@ export function CheckinSheet({
               onChange={(e) => setNote(e.target.value)}
               maxLength={300}
             />
-            <div className="field-hint">如果没做完，写一句卡在哪，小灯调整计划时会看。</div>
+          <div className="field-hint">没做完可以写一句原因，调整计划时会参考。</div>
           </div>
           {error && <p className="form-error">{error}</p>}
         </div>
       ) : (
-        <p className="muted">这条任务找不到了，可能被删掉了。</p>
+          <p className="muted">这项任务不存在或已被删除。</p>
       )}
     </Modal>
   )

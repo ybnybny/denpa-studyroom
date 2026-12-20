@@ -562,7 +562,7 @@ export async function adaptPlan(input: {
   const plan = input.plan
   const futureDays = plan.daysPlan.filter((d) => d.date > today)
   if (futureDays.length === 0) {
-    throw new PlanError('NO_FUTURE_DAYS', '这条规划没有可调整的未来了。可以“再排一程”。')
+  throw new PlanError('NO_FUTURE_DAYS', '这份规划没有可调整的后续日期了。')
   }
   const [allTasks, checkins] = await Promise.all([
     db.tasks.where('planId').equals(plan.id).toArray(),

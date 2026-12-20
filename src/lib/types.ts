@@ -1,4 +1,4 @@
-// 电波自习室 — all persistent data shapes live here.
+// 自习室 — all persistent data shapes live here.
 // Keep this file free of runtime imports so every module can share it.
 
 export type ThemeMode = 'light' | 'dark' | 'system'
@@ -20,6 +20,17 @@ export type SkillStatus = 'want' | 'exploring' | 'learning' | 'solid'
 export type OjId = 'luogu' | 'codeforces' | 'atcoder' | 'acwing' | 'leetcode' | 'nowcoder' | 'loj'
 export type ReviewGrade = 'again' | 'hard' | 'good'
 
+export interface SyncConfig {
+  enabled: boolean
+  bucket: string
+  key: string
+  deviceId: string
+  lastSyncAt?: number
+  lastRemoteAt?: number
+  dirty?: boolean
+  conflict?: boolean
+}
+
 export interface AppSettings {
   id: 'app'
   apiKey: string
@@ -37,6 +48,7 @@ export interface AppSettings {
   daysPerPlan: number
   interests: string[]
   preferredOjs: OjId[]
+  sync?: SyncConfig
   xp: number
   unlockedAchievements: string[]
   createdAt: number

@@ -131,7 +131,7 @@ export function GradingCard({
       </div>
       {grading.weakPoints.length > 0 && (
         <div className="grading-weak">
-          <div className="grading-label mono">这次暴露的薄弱点</div>
+          <div className="grading-label mono">薄弱点</div>
           <div className="grading-weak-list">
             {grading.weakPoints.map((w) => (
               <div key={w.topic} className="weak-point">
@@ -194,7 +194,7 @@ export function ToolEvents({ events, undoneIds, onUndo, readOnly = false }: { ev
           : event.name === 'create_exercise_set' && typeof result.setId === 'string'
             ? { to: `/exercises/${result.setId}`, label: '打开习题' }
             : event.name === 'save_note' && typeof result.noteId === 'string'
-              ? { to: `/notes/${result.noteId}`, label: '看笔记' }
+              ? { to: `/notes/${result.noteId}`, label: '查看笔记' }
               : event.name === 'add_review_items'
                 ? { to: '/review', label: '去复习' }
                 : null
@@ -204,9 +204,9 @@ export function ToolEvents({ events, undoneIds, onUndo, readOnly = false }: { ev
             <div className="tool-event-head">
               <span className="tool-event-icon">{toolIcon(event.name)}</span>
               <span className="tool-event-name">{toolDisplayName(event.name)}</span>
-              <span className="tool-event-status mono">{event.status === 'error' ? '没做成' : event.status === 'running' ? '处理中' : '已完成'}</span>
+              <span className="tool-event-status mono">{event.status === 'error' ? '失败' : event.status === 'running' ? '处理中' : '已完成'}</span>
             </div>
-            <p className="tool-event-summary">{event.error || event.summary || (event.status === 'error' ? '这一步没成功。' : '改好了。')}</p>
+            <p className="tool-event-summary">{event.error || event.summary || (event.status === 'error' ? '这一步没有成功。' : '已完成。')}</p>
             {event.name === 'search_web' && searchResults.length > 0 && (
               <div className="tool-search-results">
                 {searchResults.slice(0, 6).map((r, i) => (

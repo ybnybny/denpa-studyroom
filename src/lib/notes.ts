@@ -224,7 +224,7 @@ function transcript(messages: ChatMessage[], maxChars = 14000): string {
   const lines: string[] = []
   let used = 0
   for (const m of messages) {
-    const who = m.role === 'user' ? '学生' : '小灯'
+  const who = m.role === 'user' ? '用户' : 'AI'
     const content = (m.content || '').slice(0, 2200)
     const imageNote = m.attachments?.length ? `（附了 ${m.attachments.length} 张图片）` : ''
     let line = `${who}：${imageNote}${content}`
@@ -265,7 +265,7 @@ export async function generateNoteFromConversation(
     : Math.min(all.length, 30)
   const selected = all.slice(-sliceSize)
   const settings = options.settings ?? await getSettings()
-  const branchNote = conversation.branch ? `这是一条支线，用户当时圈出的内容是：${conversation.branch.selectedText.slice(0, 800)}\n\n` : ''
+  const branchNote = conversation.branch ? `这是一条分支对话，用户当时选中的内容是：${conversation.branch.selectedText.slice(0, 800)}\n\n` : ''
   const label = conversation.title || '答疑'
   const userText = `${branchNote}对话标题：${label}\n\n以下是这段答疑的记录：\n\n${transcript(selected)}\n\n请把这段内容整理成一篇给人读的笔记，调用 save_note。${NOTE_TOOL_INPUT}`
   const result = await callStructuredTool({
@@ -492,7 +492,7 @@ export async function generateReviewItems(input: {
       tags: uniqueStrings(item.tags, 4, 30),
     })
   }
-  if (items.length === 0) throw new Error('这次没出成题，再试一次。')
+  if (items.length === 0) throw new Error('生成失败，请重试。')
   return addReviewItems(items, 'ai')
 }
 
@@ -658,7 +658,7 @@ export async function generateResources(input: {
   ]
   if (candidates.length === 0) {
     return {
-      summary: '这次没搜到可靠的结果。换个说法，或者直接去“常去的地方”里找。',
+    summary: '这次没有搜到可靠的结果。可以换个说法再搜，或直接给具体书名/网站名。',
       resources: [],
       searchCount: 0,
     }

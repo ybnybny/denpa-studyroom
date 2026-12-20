@@ -87,9 +87,8 @@ export function renderContext(ctx: ChatContext): string {
   const out: string[] = []
   out.push(contextDateLine(ctx))
   const s = ctx.settings
-  out.push(`用户称呼：${s.nickname || '旅行者'}。`)
   if (s.interests?.length) out.push(`用户兴趣/方向：${s.interests.join('、')}。`)
-  out.push(`用户偏好：讨厌 AI 腔和过度 Markdown；阅读能力偏弱；喜欢具体、短句、可执行；希望高强度学习，不要劝退；注意力容易散；遇到权威资料可以给链接和阅读任务，不必长篇复述。`)
+  out.push('用户偏好：直接、具体、短句；讨厌 AI 腔、过度 Markdown 和无意义追问；希望高强度学习，不要劝退；注意力容易分散；公开资料里能查到的，优先给教材/文档链接和阅读任务，不要长篇复述。')
   if (ctx.memories.length) {
     out.push('用户明确要求记住的事：')
     for (const memory of ctx.memories.slice(-14)) out.push(`- ${memory.text}`)

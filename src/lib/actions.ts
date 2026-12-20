@@ -83,7 +83,7 @@ export interface TaskPatch {
 
 export async function updateTask(id: string, patch: TaskPatch): Promise<StudyTask> {
   const current = await db.tasks.get(id)
-  if (!current) throw new Error('找不到这个任务，可能已经被删掉了。')
+  if (!current) throw new Error('找不到这个任务，可能已被删除。')
   const next: StudyTask = { ...current, ...patch, updatedAt: Date.now() }
   if (patch.title !== undefined) next.title = patch.title.trim().slice(0, 120) || current.title
   if (patch.acceptance !== undefined) next.acceptance = patch.acceptance.trim().slice(0, 200) || ACCEPTANCE_PLACEHOLDER
@@ -236,7 +236,7 @@ export interface SchedulePatch {
 
 export async function updateSchedule(id: string, patch: SchedulePatch): Promise<ScheduleEvent> {
   const current = await db.schedule.get(id)
-  if (!current) throw new Error('找不到这条日程，可能已经被删掉了。')
+  if (!current) throw new Error('找不到这条日程，可能已被删除。')
   const next: ScheduleEvent = { ...current, updatedAt: Date.now() }
   if (patch.title !== undefined) next.title = patch.title.trim().slice(0, 100) || current.title
   if (patch.date !== undefined) {

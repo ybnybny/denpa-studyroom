@@ -9,7 +9,6 @@ import { formatCN, todayStr } from '../lib/dates'
 import { toast } from '../lib/bus'
 import { useApp } from '../app/AppContext'
 import { Markdown } from '../components/Markdown'
-import { MushroomMascot } from '../components/Mascot'
 import { Button, ConfirmDialog, IconButton, Spinner } from '../components/ui'
 
 export function NoteDetail() {
@@ -22,7 +21,7 @@ export function NoteDetail() {
   const [deleting, setDeleting] = useState(false)
 
   if (note === undefined) {
-    return <div className="note-screen"><div className="page-loading"><Spinner label="正在翻开笔记……" /></div></div>
+    return <div className="note-screen"><div className="page-loading"><Spinner label="加载中……" /></div></div>
   }
   if (!note) {
     return (
@@ -32,8 +31,7 @@ export function NoteDetail() {
           <span className="note-top-title">笔记找不到了</span>
         </header>
         <div className="page-loading">
-          <MushroomMascot size={130} />
-          <p>这篇笔记可能被删掉了。</p>
+          <p>这篇笔记不存在或已被删除。</p>
           <Button onClick={() => navigate('/notes')}>回到笔记列表</Button>
         </div>
       </div>
@@ -45,9 +43,9 @@ export function NoteDetail() {
     if (ok) {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1600)
-      toast('复制了。', 'success')
+      toast('已复制。', 'success')
     } else {
-      pushToast({ text: '没复制上。', kind: 'warn' })
+      pushToast({ text: '复制失败。', kind: 'warn' })
     }
   }
 
@@ -55,7 +53,7 @@ export function NoteDetail() {
     setDeleting(true)
     try {
       await deleteNote(note.id)
-      toast('删掉了。', 'success')
+      toast('已删除。', 'success')
       navigate('/notes')
     } finally {
       setDeleting(false)
@@ -77,10 +75,10 @@ export function NoteDetail() {
 
       <article className="note-read">
         <div className="note-read-head">
-          <div className="eyebrow mono">NOTE · {note.subject || '学习'} · {formatCN(todayStr(new Date(note.updatedAt)), false)}</div>
+          <div className="eyebrow mono">{note.subject || '学习'} · {formatCN(todayStr(new Date(note.updatedAt)), false)}</div>
           <h1>{note.title}</h1>
           <div className="note-read-meta">
-            <span>{note.auto ? '小灯自动整理' : '整理自答疑'}</span>
+            <span>{note.auto ? '自动整理' : '整理自对话'}</span>
             {note.tags.map((t) => <span key={t} className="tag">{t}</span>)}
           </div>
         </div>
@@ -88,9 +86,7 @@ export function NoteDetail() {
           <Markdown content={note.content} className="markdown-note" />
         </div>
         <div className="note-read-foot">
-          <MushroomMascot size={100} />
           <div>
-            <p>读不懂的地方不用硬啃。把卡住的那句圈出来，回聊天里问它。</p>
             <div className="empty-actions">
               {note.sourceConversationId && (
                 <Button variant="outline" size="sm" onClick={() => navigate(`/chat/${note.sourceConversationId}`)}>看原对话</Button>
@@ -103,9 +99,9 @@ export function NoteDetail() {
 
       <ConfirmDialog
         open={confirmDelete}
-        title="删掉这篇笔记？"
-        text="删掉之后找不回来。原对话还在，但笔记不会自动重写。"
-        confirmLabel="删掉"
+        title="删除这篇笔记？"
+        text="删除后无法恢复。原对话会保留。"
+        confirmLabel="删除"
         danger
         loading={deleting}
         onConfirm={() => void remove()}

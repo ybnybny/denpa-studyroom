@@ -108,7 +108,7 @@ export function reviewSourceLabel(source: ReviewItem['source']): string {
     case 'grading': return '作业批改'
     case 'exercise': return '习题'
     case 'checkin': return '打卡'
-    case 'ai': return '小灯出的'
+    case 'ai': return 'AI 出题'
     case 'manual': return '手动'
     case 'note': return '笔记'
     default: return '复习'

@@ -7,7 +7,6 @@ import { formatTimestamp } from '../lib/dates'
 import { stripMarkdown } from '../lib/markdown'
 import { STATES } from '../data/content'
 import { Button, Card, EmptyState, PageHeader, Tag } from '../components/ui'
-import { MushroomMascot } from '../components/Mascot'
 
 export function Notes() {
   const navigate = useNavigate()
@@ -23,9 +22,7 @@ export function Notes() {
   return (
     <div className="notes-page page-enter">
       <PageHeader
-        eyebrow="NOTEBOOK"
-        title="答疑笔记"
-        sub="不是聊天记录。是把讲清楚的东西，写成以后还能看懂的样子。"
+        title="笔记"
         action={<Button variant="outline" icon={<NotebookPen size={15} />} onClick={() => navigate('/chat')}>去答疑</Button>}
       />
 
@@ -39,16 +36,13 @@ export function Notes() {
             aria-label="搜索笔记"
           />
         </div>
-        <span className="muted small">在答疑里点右上角的笔记按钮，或者聊够 3 轮会自动整理。</span>
       </div>
 
       {notes === undefined ? null : list.length === 0 ? (
         <Card className="empty-card">
           <EmptyState
-            illustration={<MushroomMascot size={125} />}
             title={notes.length === 0 ? STATES.notes.empty.title : '没搜到'}
-            text={notes.length === 0 ? STATES.notes.empty.text : '换一个词试试，或者把搜索框清空。'}
-            action={notes.length === 0 ? <Button onClick={() => navigate('/chat')}>去问小灯</Button> : undefined}
+            action={notes.length === 0 ? <Button onClick={() => navigate('/chat')}>去答疑</Button> : undefined}
           />
         </Card>
       ) : (

@@ -13,28 +13,17 @@ export interface XpPayload {
   leveledUp?: boolean
   level?: number
   title?: string
-  line?: string
 }
 
 export interface AchievementPayload {
   id: string
   title: string
-  line: string
-}
-
-export interface SupplyPayload {
-  itemId: string
-  itemName: string
-  flavor: string
-  line?: string
-  duplicate?: boolean
 }
 
 export type BusPayloads = {
   toast: ToastPayload
   xp: XpPayload
   achievement: AchievementPayload
-  supply: SupplyPayload
   'open-checkin': { taskId: string }
   'data-changed': { table: string }
 }

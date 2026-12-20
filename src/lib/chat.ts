@@ -16,6 +16,7 @@ import {
   gradingSummaryForAI,
 } from './notes'
 import { buildChatSystem } from './prompts'
+import { referenceFooterFor } from './references'
 import { getChatContext } from './context'
 import { CHAT_TOOLS, executeChatTool, toolStatusLine } from './tools'
 import { awardXp, checkAchievements } from './progression'
@@ -154,7 +155,7 @@ export async function createBranch(input: {
   }
   const convo: Conversation = {
     id: uid('conv'),
-    title: `支线 · ${snippetTitle(selected)}`,
+      title: `分支 · ${snippetTitle(selected)}`,
     mode: parent.mode === 'grade' ? 'direct' : parent.mode,
     createdAt: now,
     updatedAt: now,
@@ -338,7 +339,7 @@ async function sendGradingMessage(args: {
   mode: ChatMode
 }): Promise<ChatMessage> {
   const { conversation, settings, text, images, callbacks, signal, mode } = args
-  callbacks.onStatus?.('小灯在批改作业……')
+      callbacks.onStatus?.('正在批改作业……')
   const grading = await gradeHomework({ images: images.map((i) => i.dataUrl), text, settings, signal })
   const assistantId = uid('msg')
   let reviewAdded = 0
@@ -428,7 +429,7 @@ export async function sendChatMessage(input: {
         },
         onThinking: (delta) => {
           callbacks.onThinking?.(true)
-          if (delta) callbacks.onStatus?.('小灯在想一想……')
+      if (delta) callbacks.onStatus?.('正在思考……')
         },
       })
       addUsage(usage, result.usage)
@@ -474,7 +475,7 @@ export async function sendChatMessage(input: {
         })
       }
       apiMessages.push({ role: 'user', content: toolResultBlocks })
-      callbacks.onStatus?.('小灯在整理回答……')
+      callbacks.onStatus?.('正在整理回答……')
       currentToolCall = null
       void currentToolCall
     }
@@ -490,7 +491,10 @@ export async function sendChatMessage(input: {
       }
     }
     if (!finalText.trim()) {
-      throw new ChatError('EMPTY_REPLY', '小灯这次没说出话。再问一次。')
+      throw new ChatError('EMPTY_REPLY', '这次没有生成回答。再问一次。')
+    }
+    if (mode !== 'grade' && images.length === 0) {
+      finalText = finalText.trim() + referenceFooterFor(text, finalText)
     }
     assistantMessage = await saveAssistantMessage(conversation, {
       content: finalText.trim(),

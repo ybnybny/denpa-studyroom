@@ -20,8 +20,8 @@ import type { StudyTask } from '../lib/types'
 
 const SOURCE_LABEL: Record<StudyTask['source'], string> = {
   plan: '来自规划',
-  manual: '自己加的',
-  chat: '小灯加的',
+  manual: '手动添加',
+  chat: '对话添加',
   today: '今日安排',
   exercise: '习题',
 }
@@ -53,8 +53,8 @@ export function TaskCard({ task, showDate = false, className }: { task: StudyTas
   }
 
   const saveEdit = async () => {
-    if (!title.trim()) { setError('标题不能空着。'); return }
-    if (!acceptance.trim()) { setError('验收标准不能空着。'); return }
+    if (!title.trim()) { setError('请填写标题。'); return }
+    if (!acceptance.trim()) { setError('请填写验收标准。'); return }
     setSaving(true)
     setError('')
     try {
@@ -64,10 +64,10 @@ export function TaskCard({ task, showDate = false, className }: { task: StudyTas
         date,
         minutes: Number(minutes) || task.minutes,
       })
-      toast('改好了。', 'success')
+    toast('任务已保存。', 'success')
       setEditOpen(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '没改成。')
+      setError(err instanceof Error ? err.message : '保存失败。')
     } finally {
       setSaving(false)
     }
@@ -77,11 +77,11 @@ export function TaskCard({ task, showDate = false, className }: { task: StudyTas
     setDeleting(true)
     try {
       await deleteTask(task.id)
-      toast('删掉了。', 'success')
+    toast('已删除。', 'success')
       setConfirmDelete(false)
       setEditOpen(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '没删成。')
+      setError(err instanceof Error ? err.message : '删除失败。')
     } finally {
       setDeleting(false)
     }
@@ -110,12 +110,12 @@ export function TaskCard({ task, showDate = false, className }: { task: StudyTas
           {task.note && <p className="task-note">“{task.note}”</p>}
           <div className="task-meta">
             <span><Clock size={13} />{task.minutes} 分钟</span>
-            <span><Zap size={13} />{task.xp} 电波值</span>
+          <span><Zap size={13} />{task.xp} 经验</span>
             <span className="task-source">{SOURCE_LABEL[task.source]}</span>
             {task.difficulty && <span>难度 {task.difficulty}/5 · {DIFFICULTY_LABELS[task.difficulty]}</span>}
-            {(showDate || overdue) && <span className={overdue ? 'task-overdue' : ''}>{overdue ? '欠着：' : ''}{task.date}</span>}
-            {isPartial && <span className="task-status-label">只做了一半</span>}
-            {isSkipped && <span className="task-status-label">今天没做</span>}
+            {(showDate || overdue) && <span className={overdue ? 'task-overdue' : ''}>{overdue ? '过期：' : ''}{task.date}</span>}
+            {isPartial && <span className="task-status-label">完成一半</span>}
+            {isSkipped && <span className="task-status-label">未完成</span>}
           </div>
         </div>
       </article>
@@ -124,10 +124,10 @@ export function TaskCard({ task, showDate = false, className }: { task: StudyTas
         open={editOpen}
         onClose={() => setEditOpen(false)}
         eyebrow="任务"
-        title="改一下这条任务"
+        title="编辑任务"
         footer={(
           <>
-            <Button variant="ghost" icon={<Trash2 size={15} />} onClick={() => setConfirmDelete(true)}>删掉</Button>
+            <Button variant="ghost" icon={<Trash2 size={15} />} onClick={() => setConfirmDelete(true)}>删除</Button>
             <span className="grow" />
             <Button variant="ghost" onClick={() => setEditOpen(false)}>取消</Button>
             <Button onClick={saveEdit} loading={saving}>保存</Button>
@@ -160,9 +160,9 @@ export function TaskCard({ task, showDate = false, className }: { task: StudyTas
 
       <ConfirmDialog
         open={confirmDelete}
-        title="删掉这条任务？"
-        text="删掉之后找不回来。已经拿到的电波值不会扣。"
-        confirmLabel="删掉"
+        title="删除这条任务？"
+        text="删除后无法恢复。已获得的经验不会扣除。"
+        confirmLabel="删除"
         danger
         loading={deleting}
         onConfirm={remove}

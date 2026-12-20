@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
   BookOpen,
@@ -25,7 +25,7 @@ const NAV = [
   { to: '/', label: '今日', icon: House, match: (p: string) => p === '/' },
   { to: '/chat', label: '答疑', icon: MessageSquare, match: (p: string) => p === '/chat' || p.startsWith('/chat/') },
   { to: '/schedule', label: '日程', icon: CalendarDays, match: (p: string) => p === '/schedule' },
-  { to: '/learn', label: '学习', icon: BookOpen, match: (p: string) => ['/learn', '/review', '/exercises', '/notes', '/skills', '/translate', '/resources', '/plan'].some((x) => p === x || p.startsWith(`${x}/`)) },
+  { to: '/learn', label: '学习', icon: BookOpen, match: (p: string) => ['/learn', '/review', '/exercises', '/notes', '/skills', '/translate', '/plan'].some((x) => p === x || p.startsWith(`${x}/`)) },
   { to: '/me', label: '我的', icon: UserRound, match: (p: string) => p === '/me' },
 ]
 
@@ -36,7 +36,6 @@ const SUBPAGE_TITLES: Record<string, string> = {
   '/notes': '笔记',
   '/skills': '技能栈',
   '/translate': '翻译',
-  '/resources': '找资料',
 }
 
 function ScrollToTop() {
@@ -71,7 +70,7 @@ export function AppShell() {
           <NavLink to="/" className="sidebar-brand" aria-label="回到今日">
             <Brand />
           </NavLink>
-          <div className="sidebar-date mono">{dateLabel} · {daily?.streak ? `连续 ${daily.streak} 天` : '新的频道'}</div>
+          <div className="sidebar-date mono">{dateLabel}{daily?.streak ? ` · 连续 ${daily.streak} 天` : ''}</div>
         </div>
         <nav className="sidebar-nav" aria-label="主导航">
           {NAV.map((item) => {
@@ -89,7 +88,7 @@ export function AppShell() {
         <div className="sidebar-card">
           <div className="side-level-row">
             <div>
-              <div className="eyebrow mono">电波值</div>
+              <div className="eyebrow mono">经验</div>
               <div className="side-level">Lv.{info.level} · {info.title}</div>
             </div>
             <Zap size={18} />
@@ -108,22 +107,18 @@ export function AppShell() {
             <span>{dark ? '切到白天' : '切到黑夜'}</span>
           </button>
           <NavLink to="/me" className="side-utility"><Settings size={16} /><span>设置与数据</span></NavLink>
-          <div className="side-tag mono">DENPA STUDY ROOM · V1.0</div>
+          <div className="side-tag mono">V1.1</div>
         </div>
       </aside>
 
       <div className="app-main">
         <header className="mobile-top">
-          {isSubpage ? (
-            <div className="mobile-top-left">
-              <IconButton label="返回" onClick={() => navigate(-1)}><ArrowLeft size={19} /></IconButton>
-              <span className="mobile-title">{SUBPAGE_TITLES[path] || '习题'}</span>
-            </div>
-          ) : (
+          <div className="mobile-top-left">
+            {isSubpage && <IconButton label="返回" onClick={() => navigate(-1)}><ArrowLeft size={19} /></IconButton>}
             <NavLink to="/" className="mobile-brand" aria-label="回到今日">
               <Brand compact />
             </NavLink>
-          )}
+          </div>
           <div className="mobile-top-actions">
             <IconButton label="开始专注" onClick={() => navigate('/focus')}><Focus size={19} /></IconButton>
             <IconButton label={dark ? '切到白天' : '切到黑夜'} onClick={toggleTheme}>
@@ -132,6 +127,12 @@ export function AppShell() {
           </div>
         </header>
         <main className="page-content">
+          {settings.sync?.conflict && (
+            <div className="sync-banner">
+              <span>两台设备都有新改动，需要选择保留哪一份。</span>
+              <Link to="/me">去处理</Link>
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

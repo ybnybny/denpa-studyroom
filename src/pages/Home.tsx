@@ -1,46 +1,36 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   ArrowRight,
-  BookOpen,
   CalendarDays,
   Check,
   ChevronRight,
   Circle,
   Focus,
-  Gift,
   Image as ImageIcon,
   Languages,
   MessageSquare,
   Plus,
-  Search,
-  Sparkles,
+  RefreshCw,
   Target,
   Zap,
 } from 'lucide-react'
 import { useApp } from '../app/AppContext'
 import { db } from '../lib/db'
 import { activePlan } from '../lib/context'
-import { claimDailySupply, getDailyState, levelInfo } from '../lib/progression'
+import { claimDailyReward, getDailyState, levelInfo } from '../lib/progression'
 import { eventsOnDate } from '../lib/schedule'
 import { generateTodayTasks } from '../lib/notes'
 import { createConversation } from '../lib/chat'
-import { currentFullDate, eventTimeLabel, formatCN, greetingForNow, todayStr } from '../lib/dates'
-import { pickByDate } from '../lib/pick'
+import { currentFullDate, eventTimeLabel, formatCN, todayStr } from '../lib/dates'
+import { getTodayPage, type TodayEvent } from '../lib/today'
 import { toast } from '../lib/bus'
-import {
-  DAILY_LINES,
-  HINTS,
-  STATES,
-  SUPPLY_ITEMS,
-  type DailyLine,
-} from '../data/content'
-import { RadioMascot, SupplyGlyph, WaveLines } from '../components/Mascot'
+import { STATES } from '../data/content'
 import { TaskCard } from '../components/TaskCard'
 import { TaskAddModal } from '../components/TaskAddModal'
 import { Button, Card, EmptyState, ProgressBar, SectionHead } from '../components/ui'
-import type { Plan, StudyTask } from '../lib/types'
+import type { StudyTask } from '../lib/types'
 
 export function Home() {
   const { settings, pushToast } = useApp()
@@ -51,6 +41,8 @@ export function Home() {
   const [generating, setGenerating] = useState(false)
   const [creating, setCreating] = useState<'ask' | 'grade' | ''>('')
   const [claiming, setClaiming] = useState(false)
+  const [todayEvents, setTodayEvents] = useState<TodayEvent[] | null>(null)
+  const [historyLoading, setHistoryLoading] = useState(false)
 
   const daily = useLiveQuery(() => getDailyState(), [settings.xp])
   const tasks = useLiveQuery(async () => {
@@ -62,6 +54,14 @@ export function Home() {
     return { todayTasks, overdue }
   }, [today, settings.xp])
   const events = useLiveQuery(async () => eventsOnDate(await db.schedule.toArray(), today), [today])
+  const recentChats = useLiveQuery(async () => {
+    const list = await db.conversations.toArray()
+    return list.filter((c) => !c.archived).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
+  }, [])
+  const recentNotes = useLiveQuery(async () => {
+    const list = await db.notes.toArray()
+    return list.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
+  }, [])
   const planData = useLiveQuery(async () => {
     const plan = await activePlan()
     if (!plan) return null
@@ -75,11 +75,32 @@ export function Home() {
     return { plan, total, done, percent, currentDay, phase }
   }, [today, settings.xp])
 
-  const line: DailyLine = pickByDate(DAILY_LINES, today)
+  useEffect(() => {
+    let cancelled = false
+    if (!settings.apiKey?.trim()) return
+    setHistoryLoading(true)
+    getTodayPage(settings)
+      .then((list) => { if (!cancelled) setTodayEvents(list) })
+      .catch(() => { if (!cancelled) setTodayEvents([]) })
+      .finally(() => { if (!cancelled) setHistoryLoading(false) })
+    return () => { cancelled = true }
+  }, [settings.apiKey, today])
+
   const todayDone = tasks?.todayTasks.filter((t) => t.status === 'done' || t.status === 'partial').length || 0
   const todayTotal = tasks?.todayTasks.length || 0
-  const heroProgress = todayTotal > 0 ? (todayDone / todayTotal) * 100 : (planData?.percent || 0)
-  const hint = pickByDate(HINTS, today)
+
+  const refreshHistory = async () => {
+    try { window.localStorage.removeItem('studyroom-daypage-v1') } catch { /* ignore */ }
+    setHistoryLoading(true)
+    try {
+      const list = await getTodayPage(settings)
+      setTodayEvents(list)
+    } catch {
+      setTodayEvents([])
+    } finally {
+      setHistoryLoading(false)
+    }
+  }
 
   const openChat = async (mode: 'guide' | 'direct' | 'grade') => {
     setCreating(mode === 'guide' ? 'ask' : 'grade')
@@ -87,7 +108,7 @@ export function Home() {
       const convo = await createConversation({ mode })
       navigate(`/chat/${convo.id}${mode === 'grade' ? '?pick=1' : ''}`)
     } catch (err) {
-      pushToast({ text: err instanceof Error ? err.message : '没开成对话。', kind: 'error' })
+      pushToast({ text: err instanceof Error ? err.message : '创建对话失败。', kind: 'error' })
     } finally {
       setCreating('')
     }
@@ -98,9 +119,9 @@ export function Home() {
     setGenerating(true)
     try {
       const result = await generateTodayTasks({ settings })
-      toast(result.summary || `排了 ${result.tasks.length} 件事。`, 'success')
+      toast(result.summary || `已安排 ${result.tasks.length} 项任务。`, 'success')
     } catch (err) {
-      pushToast({ text: err instanceof Error ? err.message : '这次没排出来，再试一次。', kind: 'error' })
+      pushToast({ text: err instanceof Error ? err.message : '安排失败，请重试。', kind: 'error' })
     } finally {
       setGenerating(false)
     }
@@ -110,57 +131,40 @@ export function Home() {
     if (claiming) return
     setClaiming(true)
     try {
-      await claimDailySupply()
+      await claimDailyReward()
+      toast('已领取 +20 经验。', 'success')
     } catch (err) {
-      pushToast({ text: err instanceof Error ? err.message : '补给箱没打开。', kind: 'error' })
+      pushToast({ text: err instanceof Error ? err.message : '领取失败。', kind: 'error' })
     } finally {
       setClaiming(false)
     }
   }
 
   const quickActions = [
-    { key: 'ask', label: '问小灯', sub: '答疑 / 讲解', icon: MessageSquare, action: () => openChat(settings.defaultChatMode || 'guide') },
-    { key: 'grade', label: '拍作业', sub: '自动批改', icon: ImageIcon, action: () => openChat('grade') },
-    { key: 'exercise', label: '出题', sub: 'AI / OJ 题', icon: Target, action: () => navigate('/exercises?new=1') },
-    { key: 'translate', label: '翻译', sub: '文本 / 文档', icon: Languages, action: () => navigate('/translate') },
-    { key: 'resources', label: '找资料', sub: '联网搜', icon: Search, action: () => navigate('/resources') },
+    { key: 'ask', label: '答疑', icon: MessageSquare, action: () => openChat(settings.defaultChatMode || 'guide') },
+    { key: 'grade', label: '批改', icon: ImageIcon, action: () => openChat('grade') },
+    { key: 'exercise', label: '出题', icon: Target, action: () => navigate('/exercises?new=1') },
+    { key: 'translate', label: '翻译', icon: Languages, action: () => navigate('/translate') },
   ]
 
   return (
     <div className="home page-enter">
-      <header className="home-greeting">
+      <header className="home-head">
         <div>
           <div className="eyebrow mono">{currentFullDate()}</div>
-          <h1>{greetingForNow()}，{settings.nickname || '旅行者'}。</h1>
+          <h1>今日</h1>
         </div>
-        <div className="home-greeting-meta mono">
-          <span>{info.level >= 5 ? '夜间频道' : '频道已接通'}</span>
-          <span className="home-freq">FM 87.6</span>
+        <div className="home-stats mono">
+          <span>Lv.{info.level} · {info.title}</span>
+          <span>{settings.xp} 经验</span>
+          <span>连续 {daily?.streak ?? 0} 天</span>
         </div>
       </header>
 
-      <section className="hero-card">
-        <div className="hero-top">
-          <span className="hero-kicker mono">今日电波 · {line.speaker}</span>
-          <WaveLines />
-        </div>
-        <p className="hero-quote">{line.text}</p>
-        <div className="hero-bottom">
-          <div className="hero-level">
-            <div className="hero-level-line">
-              <span className="mono">Lv.{info.level}</span>
-              <strong>{info.title}</strong>
-              <span className="hero-xp mono">{info.currentXp} / {info.levelSpan} XP</span>
-            </div>
-            <div className="hero-progress"><span style={{ width: `${Math.round(info.progress * 100)}%` }} /></div>
-          </div>
-          <div className="hero-stats">
-            <span><Zap size={14} /> {settings.xp} 电波值</span>
-            <span>连续 {daily?.streak ?? 0} 天</span>
-            <span>今日 {todayDone}/{todayTotal || 0}</span>
-          </div>
-        </div>
-      </section>
+      <div className="home-level">
+        <ProgressBar value={info.progress * 100} />
+        <span className="mono muted">{info.currentXp} / {info.levelSpan} XP</span>
+      </div>
 
       <section className="quick-actions" aria-label="快捷入口">
         {quickActions.map((item) => {
@@ -168,12 +172,9 @@ export function Home() {
           const busy = creating && ((item.key === 'ask' && creating === 'ask') || (item.key === 'grade' && creating === 'grade'))
           return (
             <button key={item.key} type="button" className="quick-action" onClick={item.action} disabled={!!busy}>
-              <span className="quick-icon"><Icon size={20} strokeWidth={1.7} /></span>
-              <span className="quick-text">
-                <strong>{busy ? '正在接通……' : item.label}</strong>
-                <em>{item.sub}</em>
-              </span>
-              <ArrowRight size={15} className="quick-arrow" />
+              <Icon size={19} strokeWidth={1.7} />
+              <span>{busy ? '打开中…' : item.label}</span>
+              <ArrowRight size={14} className="quick-arrow" />
             </button>
           )
         })}
@@ -181,19 +182,18 @@ export function Home() {
 
       <section className="home-block">
         <SectionHead
-          eyebrow="TODAY"
           title="今日任务"
-          sub={todayTotal ? `做完 ${tasks?.todayTasks.filter((t) => t.status === 'done').length || 0} / ${todayTotal} 件。做完一件，算一件。` : undefined}
+          sub={todayTotal ? `${todayDone} / ${todayTotal}` : undefined}
           action={(
             <div className="head-actions">
-              <Button variant="ghost" size="sm" icon={<Sparkles size={14} />} onClick={arrangeToday} loading={generating}>让电台安排</Button>
-              <Button variant="outline" size="sm" icon={<Plus size={14} />} onClick={() => setAddOpen(true)}>加一条</Button>
+              <Button variant="ghost" size="sm" icon={<RefreshCw size={14} />} onClick={arrangeToday} loading={generating}>自动安排</Button>
+              <Button variant="outline" size="sm" icon={<Plus size={14} />} onClick={() => setAddOpen(true)}>添加</Button>
             </div>
           )}
         />
         {tasks?.overdue && tasks.overdue.length > 0 && (
           <div className="overdue-block">
-            <div className="overdue-title mono">欠着的 · {tasks.overdue.length}</div>
+            <div className="overdue-title mono">未完成 · {tasks.overdue.length}</div>
             <div className="task-list">
               {tasks.overdue.map((task) => <TaskCard key={task.id} task={task} showDate />)}
             </div>
@@ -206,13 +206,11 @@ export function Home() {
         ) : (
           <Card className="empty-card">
             <EmptyState
-              illustration={<RadioMascot size={130} />}
               title={STATES.home.noTasks.title}
-              text={STATES.home.noTasks.text}
               action={(
                 <div className="empty-actions">
-                  <Button size="sm" icon={<Sparkles size={14} />} onClick={arrangeToday} loading={generating}>让电台排今天</Button>
-                  <Button size="sm" variant="outline" icon={<Plus size={14} />} onClick={() => setAddOpen(true)}>{STATES.home.noTasks.action}</Button>
+                  <Button size="sm" icon={<RefreshCw size={14} />} onClick={arrangeToday} loading={generating}>自动安排</Button>
+                  <Button size="sm" variant="outline" icon={<Plus size={14} />} onClick={() => setAddOpen(true)}>添加任务</Button>
                 </div>
               )}
             />
@@ -220,12 +218,12 @@ export function Home() {
         )}
       </section>
 
-      {planData ? (
-        <section className="home-block">
+      <section className="home-block">
+        {planData ? (
           <article className="plan-brief card">
             <div className="plan-brief-top">
               <div>
-                <div className="eyebrow mono">当前主线 · {planData.phase?.title || '进行中'}</div>
+                <div className="eyebrow mono">学习规划 · {planData.phase?.title || '进行中'}</div>
                 <h2>{planData.plan.title}</h2>
                 <p className="plan-brief-focus">
                   {planData.currentDay ? `${formatCN(planData.currentDay.date, false)} · ${planData.currentDay.focus}` : planData.plan.goal}
@@ -237,30 +235,25 @@ export function Home() {
             </div>
             <ProgressBar value={planData.percent} />
             <div className="plan-brief-foot">
-              <span className="muted small">完成 {planData.done} / {planData.total} 个任务 · 每天约 {planData.plan.minutesPerDay} 分钟</span>
-              <Button variant="ghost" size="sm" onClick={() => navigate('/plan')}>看整条路 <ChevronRight size={14} /></Button>
+              <span className="muted small">{planData.done} / {planData.total} 项 · 每天约 {planData.plan.minutesPerDay} 分钟</span>
+              <Button variant="ghost" size="sm" onClick={() => navigate('/plan')}>查看 <ChevronRight size={14} /></Button>
             </div>
           </article>
-        </section>
-      ) : (
-        <section className="home-block">
+        ) : (
           <article className="plan-cta card">
             <div>
-              <div className="eyebrow mono">主线任务</div>
               <h2>{STATES.home.noPlan.title}</h2>
-              <p>{STATES.home.noPlan.text}</p>
             </div>
-            <Button onClick={() => navigate('/plan')} icon={<Target size={15} />}>{STATES.home.noPlan.action}</Button>
+            <Button onClick={() => navigate('/plan')} icon={<Target size={15} />}>排一个</Button>
           </article>
-        </section>
-      )}
+        )}
+      </section>
 
       {events && events.length > 0 && (
         <section className="home-block">
           <SectionHead
-            eyebrow="SCHEDULE"
-            title="今天的固定安排"
-            action={<Button variant="ghost" size="sm" onClick={() => navigate('/schedule')}>看日程 <ChevronRight size={14} /></Button>}
+            title="今日日程"
+            action={<Button variant="ghost" size="sm" onClick={() => navigate('/schedule')}>查看 <ChevronRight size={14} /></Button>}
           />
           <Card className="mini-agenda">
             {events.map(({ key, event }) => (
@@ -276,14 +269,10 @@ export function Home() {
 
       {settings.gamification && daily && (
         <section className="home-block">
-          <SectionHead
-            eyebrow="EARTH ONLINE"
-            title={<span className="daily-title"><Gift size={18} /> {STATES.daily.questTitle}</span>}
-            sub={STATES.daily.questSubtitle}
-          />
+          <SectionHead title={STATES.daily.questTitle} />
           <Card className="daily-card">
             <div className="daily-quests">
-              {daily.quests.map((quest, i) => (
+              {daily.quests.map((quest) => (
                 <div key={quest.id} className={`daily-quest ${quest.done ? 'is-done' : ''}`}>
                   <button
                     type="button"
@@ -291,9 +280,7 @@ export function Home() {
                     onClick={() => {
                       if (quest.id === 'focus') navigate('/focus')
                       else if (quest.id === 'output') navigate('/chat')
-                      else if (quest.id === 'task') {
-                        document.querySelector('.task-list')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-                      }
+                      else document.querySelector('.task-list')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
                     }}
                     aria-label={quest.title}
                   >
@@ -301,7 +288,6 @@ export function Home() {
                   </button>
                   <div className="daily-quest-text">
                     <strong>{quest.title}</strong>
-                    <span>{quest.description}</span>
                   </div>
                   <span className="daily-progress mono">
                     {quest.id === 'focus' ? `${Math.min(quest.progress, quest.target)}/${quest.target} 分` : `${quest.progress}/${quest.target}`}
@@ -311,34 +297,20 @@ export function Home() {
             </div>
             <div className="daily-foot">
               {daily.claimed ? (
-                <div className="daily-claimed">
-                  <span className="daily-claimed-icon">{daily.item ? <SupplyGlyph icon={daily.item.icon} size={20} /> : <Gift size={20} />}</span>
-                  <div>
-                    <strong>今天领过了：{daily.item?.name || '补给'}</strong>
-                    <span>{STATES.daily.allDoneClaimedLine}</span>
-                  </div>
+                <div className="daily-locked">
+                  <strong>{STATES.daily.allDoneClaimedLine}</strong>
+                  <span className="tag">+20 经验已领取</span>
                 </div>
               ) : daily.allDone ? (
                 <div className="daily-ready">
-                  <div>
-                    <strong>{STATES.daily.allDoneLine}</strong>
-                    <span>{STATES.daily.supplyBoxLine}</span>
-                  </div>
-                  <Button onClick={claim} loading={claiming} icon={<Gift size={15} />}>{STATES.daily.claimButton}</Button>
+                  <strong>{STATES.daily.allDoneLine}</strong>
+                  <Button onClick={claim} loading={claiming} icon={<Zap size={15} />}>{STATES.daily.claimButton}</Button>
                 </div>
               ) : (
                 <div className="daily-locked">
-                  <div>
-                    <strong>{STATES.daily.supplyLockedLine}</strong>
-                    <span>{STATES.daily.challengeTitle}：{daily.challenge}</span>
-                  </div>
-                  <span className="tag">{STATES.daily.challengeHint}</span>
+                  <span className="muted small">三项都完成后可领取 +20 经验。</span>
                 </div>
               )}
-            </div>
-            <div className="daily-collection mono">
-              <span>补给收藏 {daily.collection.length} / {SUPPLY_ITEMS.length}</span>
-              <span>连续 {daily.streak} 天</span>
             </div>
           </Card>
         </section>
@@ -347,18 +319,65 @@ export function Home() {
       <section className="home-block">
         <Card className="focus-strip">
           <div className="focus-strip-text">
-            <div className="eyebrow mono">FOCUS RADIO</div>
-            <h2>把手机扣过去，坐一会儿。</h2>
-            <p>二十五分钟。走神了按一下“走神了”，不用从头再来。</p>
+            <h2>专注</h2>
+            <p className="muted small">25 / 50 / 90 分钟，或只做 2 分钟。</p>
           </div>
-          <Button onClick={() => navigate('/focus')} icon={<Focus size={16} />}>开专注</Button>
+          <Button variant="outline" onClick={() => navigate('/focus')} icon={<Focus size={16} />}>开始专注</Button>
         </Card>
       </section>
 
-      <div className="home-hint">
-        <span className="mono">小提示</span>
-        <p>{hint}</p>
-      </div>
+      <section className="home-block">
+        <SectionHead
+          title="历史上的今天"
+          action={<Button variant="ghost" size="sm" icon={<RefreshCw size={14} />} onClick={() => void refreshHistory()} loading={historyLoading}>刷新</Button>}
+        />
+        <Card className="today-card">
+          {historyLoading && todayEvents === null ? (
+            <p className="muted small">正在读取……</p>
+          ) : todayEvents && todayEvents.length > 0 ? (
+            <div className="today-events">
+              {todayEvents.map((event, i) => (
+                <div key={`${event.year}-${i}`} className="today-event">
+                  <span className="today-year mono">{event.year}</span>
+                  <div>
+                    <strong>{event.title}</strong>
+                    <p>{event.detail}</p>
+                    {event.sourceUrl && (
+                      <a href={event.sourceUrl} target="_blank" rel="noreferrer" className="today-source">
+                        {event.sourceTitle || '搜索'}
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="muted small">暂时没有取到内容。点“刷新”重试。</p>
+          )}
+        </Card>
+      </section>
+
+      {((recentChats && recentChats.length > 0) || (recentNotes && recentNotes.length > 0)) && (
+        <section className="home-block">
+          <SectionHead title="接着上次" />
+          <Card className="recent-card">
+            {recentChats?.map((chat) => (
+              <Link key={chat.id} to={`/chat/${chat.id}`} className="recent-row">
+                <MessageSquare size={16} />
+                <span className="recent-title">{chat.title}</span>
+                <ChevronRight size={14} />
+              </Link>
+            ))}
+            {recentNotes?.map((note) => (
+              <Link key={note.id} to={`/notes/${note.id}`} className="recent-row">
+                <CalendarDays size={16} />
+                <span className="recent-title">{note.title}</span>
+                <ChevronRight size={14} />
+              </Link>
+            ))}
+          </Card>
+        </section>
+      )}
 
       <TaskAddModal open={addOpen} onClose={() => setAddOpen(false)} defaultDate={today} />
     </div>

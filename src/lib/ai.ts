@@ -195,7 +195,7 @@ async function rawFetchWithRetry(
   if (/Failed to fetch|NetworkError|Load failed|fetch/i.test(message)) {
     throw new AiError('连不上 DeepSeek。看看网络是否正常，或者稍后再试。', { code: 'NETWORK', retryable: true, cause: lastError })
   }
-  throw new AiError(`请求没发出去：${message.slice(0, 120)}`, { code: 'NETWORK', retryable: true, cause: lastError })
+    throw new AiError(`请求失败：${message.slice(0, 120)}`, { code: 'NETWORK', retryable: true, cause: lastError })
 }
 
 export function imageToApiBlock(image: AiImageInput): ApiBlock {
@@ -522,7 +522,7 @@ export async function callStructuredTool<T = Record<string, unknown>>(request: S
     }
   }
   if (lastError instanceof AiError) throw lastError
-  throw new AiError('这次没生成成功，稍后再试。', { code: 'FAILED', cause: lastError })
+    throw new AiError('生成失败，请稍后再试。', { code: 'FAILED', cause: lastError })
 }
 
 export interface SearchResult {
@@ -610,7 +610,7 @@ export async function testConnection(settings: Pick<AppSettings, 'apiKey' | 'bas
         messages: [{ role: 'user', content: '只回复：通' }],
       }),
     })
-    if (response.ok) return { ok: true, message: '接通了。电台有信号。' }
+    if (response.ok) return { ok: true, message: '连接成功。' }
     const err = await errorFromResponse(response)
     return { ok: false, message: err.message }
   } catch (err) {

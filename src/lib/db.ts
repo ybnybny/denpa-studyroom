@@ -56,15 +56,6 @@ export class DenpaDB extends Dexie {
 
 export const db = new DenpaDB()
 
-export const DEFAULT_INTERESTS = [
-  '计算机',
-  '数学',
-  'galgame 写作',
-  '歌词',
-  '音乐',
-  '哲学阅读',
-]
-
 export const DEFAULT_SETTINGS: AppSettings = {
   id: 'app',
   apiKey: '',
@@ -72,15 +63,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
   model: 'deepseek-flash',
   thinking: 'low',
   theme: 'system',
-  nickname: '旅行者',
-  onboarded: false,
+  nickname: '',
+  onboarded: true,
   defaultChatMode: 'guide',
   autoNote: true,
   autoAdapt: true,
   gamification: true,
   dailyMinutes: 240,
   daysPerPlan: 14,
-  interests: DEFAULT_INTERESTS,
+  interests: [],
   preferredOjs: ['luogu', 'codeforces', 'acwing'],
   xp: 0,
   unlockedAchievements: [],
@@ -110,33 +101,9 @@ export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSe
   return next
 }
 
-export async function ensureSeedDirections(interests: string[]): Promise<void> {
-  const count = await db.skills.count()
-  if (count > 0) return
-  const now = Date.now()
-  const seen = new Set<string>()
-  for (const interest of interests.map((s) => s.trim()).filter(Boolean)) {
-    const key = interest.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-    await db.skills.put({
-      id: uid('skill'),
-      title: interest,
-      subject: '探索',
-      level: 0,
-      status: 'want',
-      evidence: [],
-      note: '你提到过这个方向，先放在这里。',
-      source: 'seed',
-      createdAt: now,
-      updatedAt: now,
-    })
-  }
-}
-
 export async function buildExport(): Promise<AppExport> {
   const settings = await getSettings()
-  const { apiKey: _apiKey, ...safeSettings } = settings
+  const { apiKey: _apiKey, sync: _sync, ...safeSettings } = settings
   const [memories, conversations, messages, schedule, tasks, checkins, plans, skills, reviewItems, problemSets, notes, focusSessions, dailyClaims] =
     await Promise.all([
       db.memories.toArray(),
@@ -178,7 +145,7 @@ export async function buildExport(): Promise<AppExport> {
 
 export async function importBackup(payload: AppExport, keepExistingKey = true): Promise<void> {
   if (!payload || payload.app !== 'denpa-studyroom' || !payload.tables) {
-    throw new Error('这不是电波自习室的备份文件。')
+    throw new Error('这不是这份备份文件。')
   }
   const current = await getSettings()
   const t = payload.tables
@@ -228,6 +195,7 @@ export async function importBackup(payload: AppExport, keepExistingKey = true): 
       ...payload.settings,
       id: 'app',
       apiKey: keepExistingKey ? current.apiKey : (payload.settings as AppSettings).apiKey || '',
+      sync: current.sync,
       updatedAt: Date.now(),
     }
     await db.settings.put(merged)
@@ -253,6 +221,7 @@ export async function clearAllStudyData(keepKey = true): Promise<void> {
       baseUrl: current.baseUrl,
       model: current.model,
       theme: current.theme,
+      sync: current.sync,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     })

@@ -19,19 +19,16 @@ import { db } from '../lib/db'
 import { todayStr } from '../lib/dates'
 import { recordFocusSession } from '../lib/progression'
 import { playChime } from '../lib/media'
-import { pickByKey } from '../lib/pick'
-import { toast } from '../lib/bus'
-import { STATES, VOICE } from '../data/content'
-import { RadioMascot } from '../components/Mascot'
+import { STATES } from '../data/content'
 import { Button, ConfirmDialog, IconButton } from '../components/ui'
 import type { StudyTask } from '../lib/types'
 
 type Phase = 'setup' | 'running' | 'paused' | 'wandering' | 'break' | 'done' | 'breakDone'
 
 const DURATIONS = [
-  { min: 25, label: '25 分钟', note: '一小节' },
-  { min: 50, label: '50 分钟', note: '一整段' },
-  { min: 90, label: '90 分钟', note: '高强度' },
+  { min: 25, label: '25 分钟' },
+  { min: 50, label: '50 分钟' },
+  { min: 90, label: '90 分钟' },
 ]
 
 function fmt(sec: number): string {
@@ -50,7 +47,7 @@ interface AudioRefs {
 export function Focus() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const { settings, openCheckin, pushToast } = useApp()
+  const { openCheckin } = useApp()
   const today = todayStr()
   const tasks = useLiveQuery(() => db.tasks.toArray(), []) || []
   const focusable = useMemo(() => {
@@ -259,8 +256,7 @@ export function Focus() {
     if (phase !== 'paused' && phase !== 'wandering') return
     const now = Date.now()
     setEndAt(now + remainingSec * 1000)
-    if (phase === 'wandering') setPhase('running')
-    else setPhase('running')
+    setPhase('running')
     void requestWake()
     if (ambient) startNoise()
   }
@@ -323,45 +319,31 @@ export function Focus() {
     }
   }
 
-  const toggleAmbient = () => {
-    setAmbient((v) => !v)
-  }
-
   const progress = durationSec > 0 ? Math.max(0, Math.min(1, 1 - remainingSec / durationSec)) : 0
-  const ringRadius = 108
-  const circumference = 2 * Math.PI * ringRadius
-  const dashOffset = circumference * (1 - progress)
-  const voiceKey = phase === 'paused' || phase === 'wandering' ? 'return' : phase === 'break' || phase === 'breakDone' ? 'break' : phase === 'done' ? 'focus' : 'focus'
-  const voice = pickByKey(VOICE[voiceKey], `${voiceKey}-${Math.floor(remainingSec / 60)}`)
   const showSetup = phase === 'setup'
-  const finishVoice = completedEarly ? '这一小段，先到这儿。' : sessionMinutes <= 2 ? STATES.focus.twoMinutesLine : STATES.focus.completeLine
 
   return (
     <div className={clsx('focus-screen', (phase === 'running' || phase === 'break') && 'is-running')}>
       <header className="focus-top">
         <div className="focus-top-left">
           <IconButton label="离开专注" onClick={tryLeave}><ArrowLeft size={19} /></IconButton>
-          <span className="focus-brand mono">专注电台 · FM 87.6</span>
+          <span className="focus-brand">专注</span>
         </div>
         <div className="focus-top-actions">
-          <button type="button" className={clsx('ambient-toggle', ambient && 'is-on')} onClick={toggleAmbient} aria-pressed={ambient}>
+          <button type="button" className={clsx('ambient-toggle', ambient && 'is-on')} onClick={() => setAmbient((v) => !v)} aria-pressed={ambient}>
             {ambient ? <Volume2 size={16} /> : <VolumeX size={16} />}
-            <span>沙沙声</span>
+            <span>白噪音</span>
           </button>
         </div>
       </header>
 
       {showSetup && (
         <div className="focus-body focus-setup">
-          <div className="focus-setup-art"><RadioMascot size={180} /></div>
-          <div className="eyebrow mono">FOCUS RADIO</div>
-          <h1>把手机扣过去，坐一会儿。</h1>
-          <p className="focus-setup-line">{voice.text}</p>
           <div className="focus-setup-card">
             <label className="field">
-              <span className="field-label">绑定一项任务（可不选）</span>
+              <span className="field-label">绑定任务（可选）</span>
               <select className="select" value={selectedTaskId} onChange={(e) => setSelectedTaskId(e.target.value)}>
-                <option value="">不绑定任务，纯坐一会儿</option>
+                <option value="">不绑定任务</option>
                 {focusable.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.status === 'done' ? '✓ ' : t.status === 'partial' ? '◐ ' : ''}{t.title}（{t.minutes} 分钟）
@@ -371,7 +353,7 @@ export function Focus() {
               {selectedTask && <span className="field-hint">验收：{selectedTask.acceptance}</span>}
             </label>
             <div className="field">
-              <span className="field-label">坐多久</span>
+              <span className="field-label">时长</span>
               <div className="focus-duration-row">
                 {DURATIONS.map((d) => (
                   <button
@@ -381,7 +363,6 @@ export function Focus() {
                     onClick={() => setDurationSec(d.min * 60)}
                   >
                     <strong>{d.label}</strong>
-                    <span>{d.note}</span>
                   </button>
                 ))}
                 <button
@@ -389,14 +370,12 @@ export function Focus() {
                   className={clsx('focus-duration is-short', durationSec === 120 && 'is-active')}
                   onClick={() => { setDurationSec(120); start(120) }}
                 >
-                  <strong>{STATES.focus.twoMinutes}</strong>
-                  <span>先启动再说</span>
+                  <strong>只做 2 分钟</strong>
                 </button>
               </div>
             </div>
           </div>
-          <Button size="lg" icon={<Play size={17} />} onClick={() => start(durationSec)}>开始专注</Button>
-          <p className="focus-hint">{STATES.focus.startHint} 走神了可以按“走神了”，不用从头再来。</p>
+          <Button size="lg" icon={<Play size={17} />} onClick={() => start(durationSec)}>开始</Button>
         </div>
       )}
 
@@ -404,72 +383,50 @@ export function Focus() {
         <div className="focus-body focus-timer-body">
           <div className="focus-task-chip">
             {phase === 'break' ? (
-              <span><Coffee size={15} /> {STATES.focus.breakTitle}</span>
+              <span><Coffee size={15} /> 休息 5 分钟</span>
             ) : selectedTask ? (
               <span><Wind size={15} /> {selectedTask.title}</span>
             ) : (
-              <span><Wind size={15} /> 没有绑定任务。坐满这一段也算。</span>
+              <span><Wind size={15} /> 未绑定任务</span>
             )}
           </div>
-          <div className="focus-ring-wrap">
-            <svg className="focus-ring" viewBox="0 0 240 240" aria-hidden="true">
-              <circle cx="120" cy="120" r={ringRadius} className="focus-ring-bg" />
-              <circle
-                cx="120"
-                cy="120"
-                r={ringRadius}
-                className="focus-ring-progress"
-                strokeDasharray={circumference}
-                strokeDashoffset={dashOffset}
-                strokeLinecap="round"
-                transform="rotate(-90 120 120)"
-              />
-            </svg>
-            <div className="focus-time">
-              <span className="focus-time-num mono">{fmt(remainingSec)}</span>
-              <span className="focus-time-sub mono">{phase === 'break' ? '休息中' : phase === 'paused' ? '暂停' : phase === 'wandering' ? '走神了' : resetCount > 0 ? `重新调频 ${resetCount} 次` : '专注中'}</span>
-            </div>
+          <div className="focus-time">
+            <span className="focus-time-num mono">{fmt(remainingSec)}</span>
+            <span className="focus-time-sub mono">{phase === 'break' ? '休息中' : phase === 'paused' ? '已暂停' : phase === 'wandering' ? '走神了' : resetCount > 0 ? `已重新计时 ${resetCount} 次` : '专注中'}</span>
           </div>
+          <div className="focus-progress"><span style={{ width: `${Math.round(progress * 100)}%` }} /></div>
 
           {phase === 'wandering' ? (
             <div className="focus-reset-card">
-              <div className="eyebrow mono">ATTENTION DRIFTED</div>
-              <h2>走神了。正常。</h2>
-              <p>{STATES.focus.wanderingLine}</p>
+              <h2>走神了</h2>
+              <p>可以继续刚才的计时，也可以重新计时。重新计时不会抹掉已经坐过的时间。</p>
               <div className="focus-reset-actions">
                 <Button icon={<Play size={15} />} onClick={resume}>继续刚才的</Button>
                 <Button variant="outline" icon={<RotateCcw size={15} />} onClick={() => restartFromWander(durationSec)}>重新计时</Button>
-                <Button variant="ghost" onClick={() => restartFromWander(120)}>{STATES.focus.twoMinutes}</Button>
+                <Button variant="ghost" onClick={() => restartFromWander(120)}>只做 2 分钟</Button>
               </div>
-              <p className="muted small">重新计时不会抹掉刚才坐过的时间，只是把这一段重新开始。</p>
             </div>
           ) : phase === 'paused' ? (
             <div className="focus-paused-card">
-              <p>{STATES.focus.pausedLine}</p>
               <div className="focus-controls">
-                <Button icon={<Play size={16} />} onClick={resume}>{STATES.focus.resume}</Button>
+                <Button icon={<Play size={16} />} onClick={resume}>继续</Button>
                 <Button variant="outline" onClick={() => setEarlyOpen(true)}>提前结束</Button>
               </div>
             </div>
+          ) : phase === 'break' ? (
+            <div className="focus-controls">
+              <Button variant="outline" icon={<Square size={14} />} onClick={() => setEarlyOpen(true)}>结束休息</Button>
+            </div>
           ) : (
-            <>
-              <p className="focus-voice">“{voice.text}” <em>— {voice.speaker}</em></p>
-              {phase === 'break' ? (
-                <div className="focus-controls">
-                  <Button variant="outline" icon={<Square size={14} />} onClick={() => setEarlyOpen(true)}>提前结束休息</Button>
-                </div>
-              ) : (
-                <div className="focus-controls">
-                  <Button icon={<Pause size={16} />} onClick={pause}>{STATES.focus.pause}</Button>
-                  <Button variant="outline" icon={<Wind size={16} />} onClick={wander}>{STATES.focus.wandering}</Button>
-                  <Button variant="ghost" onClick={() => setEarlyOpen(true)}>提前结束</Button>
-                </div>
-              )}
-            </>
+            <div className="focus-controls">
+              <Button icon={<Pause size={16} />} onClick={pause}>暂停</Button>
+              <Button variant="outline" icon={<Wind size={16} />} onClick={wander}>走神了</Button>
+              <Button variant="ghost" onClick={() => setEarlyOpen(true)}>提前结束</Button>
+            </div>
           )}
           {phase !== 'wandering' && phase !== 'paused' && (
             <div className="focus-keys mono">
-              {resetCount > 0 ? `这一段已重新调频 ${resetCount} 次 · ` : ''}沙沙声{ambient ? '开着' : '关着'} · 屏幕会尽量保持常亮
+              {resetCount > 0 ? `已重新计时 ${resetCount} 次 · ` : ''}白噪音{ambient ? '开' : '关'}
             </div>
           )}
         </div>
@@ -477,13 +434,10 @@ export function Focus() {
 
       {phase === 'done' && (
         <div className="focus-body focus-done">
-          <div className="focus-done-art"><RadioMascot size={180} /></div>
-          <div className="eyebrow mono">{completedEarly ? 'STOPPED EARLY' : 'SESSION CLEAR'}</div>
-          <h1>{completedEarly ? '先到这儿。' : '坐满了。'}</h1>
-          <p className="focus-done-line">{finishVoice}</p>
+          <h1>{completedEarly ? '已结束' : '专注完成'}</h1>
           <div className="focus-done-stats">
             <div><strong className="mono">{sessionMinutes}</strong><span>分钟</span></div>
-            <div><strong className="mono">+{sessionXp}</strong><span>电波值</span></div>
+            <div><strong className="mono">+{sessionXp}</strong><span>经验</span></div>
             {selectedTask && <div><strong><Check size={18} /></strong><span>{selectedTask.title}</span></div>}
           </div>
           {selectedTask && (
@@ -492,40 +446,36 @@ export function Focus() {
           <div className="focus-done-actions">
             <Button variant="outline" icon={<Coffee size={15} />} onClick={startBreak}>休息 5 分钟</Button>
             <Button variant="outline" icon={<Play size={15} />} onClick={() => start(25 * 60)}>再坐 25 分钟</Button>
-            <Button variant="ghost" onClick={() => navigate('/')}>回今日</Button>
+            <Button variant="ghost" onClick={() => navigate('/')}>回到今日</Button>
           </div>
-          {selectedTask && <p className="focus-hint">打卡时选“做完了 / 只做了一半 / 今天没做”。做不完就老实选，计划会跟着调。</p>}
         </div>
       )}
 
       {phase === 'breakDone' && (
         <div className="focus-body focus-done">
-          <div className="focus-done-art"><RadioMascot size={160} /></div>
-          <div className="eyebrow mono">BREAK OVER</div>
-          <h1>{STATES.focus.breakEnd}</h1>
-          <p className="focus-done-line">{STATES.focus.breakLine}</p>
+          <h1>休息结束</h1>
           <div className="focus-done-actions">
-            <Button size="lg" icon={<Play size={16} />} onClick={() => { setDurationSec(25 * 60); setRemainingSec(25 * 60); setPhase('setup') }}>{STATES.focus.backToFocus}</Button>
-            <Button variant="ghost" onClick={() => navigate('/')}>回今日</Button>
+            <Button size="lg" icon={<Play size={16} />} onClick={() => { setDurationSec(25 * 60); setRemainingSec(25 * 60); setPhase('setup') }}>继续专注</Button>
+            <Button variant="ghost" onClick={() => navigate('/')}>回到今日</Button>
           </div>
         </div>
       )}
 
       <ConfirmDialog
         open={leaveOpen}
-        title="要提前结束？"
-        text="已经坐过的时间会留下，没坐完的就不要了。"
+        title="提前结束？"
+        text="已专注的时间会保留。"
         confirmLabel="结束"
-        cancelLabel="再坐会儿"
+        cancelLabel="继续"
         onConfirm={confirmLeave}
         onCancel={() => setLeaveOpen(false)}
       />
       <ConfirmDialog
         open={earlyOpen}
-        title={phase === 'break' ? '提前结束休息？' : STATES.focus.endEarlyConfirm.title}
-        text={phase === 'break' ? '回去接着做也行。' : STATES.focus.endEarlyConfirm.text}
+        title={phase === 'break' ? '结束休息？' : STATES.focus.endEarlyConfirm.title}
+        text={phase === 'break' ? '可以回去继续任务。' : STATES.focus.endEarlyConfirm.text}
         confirmLabel={phase === 'break' ? '结束休息' : STATES.focus.endEarlyConfirm.confirm}
-        cancelLabel={STATES.focus.endEarlyConfirm.cancel}
+        cancelLabel={phase === 'break' ? '继续休息' : STATES.focus.endEarlyConfirm.cancel}
         onConfirm={() => {
           if (phase === 'break') {
             setEarlyOpen(false)

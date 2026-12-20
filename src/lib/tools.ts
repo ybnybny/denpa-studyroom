@@ -120,7 +120,7 @@ export const CHAT_TOOLS: ChatToolSpec[] = [
   },
   {
     name: 'add_review_items',
-    description: 'Add a few review cards for things the user just got wrong or wants to remember. Use sparingly, with concrete questions and answers.',
+    description: 'ONLY when the user explicitly asks to add something to review (e.g. "加入复习/做成复习卡"). Never call this automatically after ordinary explanations or lookups.',
     input_schema: {
       type: 'object',
       properties: {
@@ -595,14 +595,14 @@ export function toolDisplayName(name: string): string {
 
 export function toolStatusLine(name: string): string {
   switch (name) {
-    case 'manage_schedule': return '小灯在翻日程本……'
-    case 'manage_tasks': return '小灯在改任务清单……'
-    case 'remember': return '小灯在记下这件事……'
-    case 'search_web': return '小灯在翻网上的资料……'
-    case 'create_learning_plan': return '小灯在排课，可能要半分钟……'
-    case 'create_exercise_set': return '小灯在找题、出题……'
-    case 'save_note': return '小灯在写笔记……'
-    case 'add_review_items': return '小灯在写复习卡……'
-    default: return '小灯在处理……'
+    case 'manage_schedule': return '正在修改日程……'
+    case 'manage_tasks': return '正在修改任务……'
+    case 'remember': return '正在记录偏好……'
+    case 'search_web': return '正在搜索资料……'
+    case 'create_learning_plan': return '正在排学习规划……'
+    case 'create_exercise_set': return '正在出题……'
+    case 'save_note': return '正在整理笔记……'
+    case 'add_review_items': return '正在生成复习卡……'
+    default: return '正在处理……'
   }
 }

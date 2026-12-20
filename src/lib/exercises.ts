@@ -408,7 +408,7 @@ export async function generateExerciseSet(input: GenerateExerciseInput): Promise
         rewarded: false,
       })
     }
-    if (problems.length === 0) throw new ExerciseError('EMPTY_SET', '这次没出成题，再试一次。')
+  if (problems.length === 0) throw new ExerciseError('EMPTY_SET', '生成失败，请重试。')
     set = {
       id: uid('set'),
       title: cleanText(obj.title, 90) || `${topic} · ${difficultyLabel(difficulty)}练习`,
@@ -498,7 +498,7 @@ export async function generateExerciseSet(input: GenerateExerciseInput): Promise
     notes = rejected.length ? `有 ${rejected.length} 道候选链接不可靠，已丢掉。` : ''
   }
 
-  if (!set) throw new ExerciseError('EMPTY_SET', '这次没出成题，再试一次。')
+  if (!set) throw new ExerciseError('EMPTY_SET', '生成失败，请重试。')
   let taskId: string | undefined
   if (input.addTask !== false) {
     const minutes = clamp(count * (source === 'oj' ? 18 : 14), 20, 300)

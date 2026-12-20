@@ -11,12 +11,12 @@ export default defineConfig({
       injectRegister: null,
       includeAssets: ['favicon.svg', 'favicon-32.png', 'apple-touch-icon.png'],
       manifest: {
-        name: '电波自习室',
-        short_name: '电波自习室',
-        description: '一个安静、可靠、能陪你高强度学习的 AI 自学电台。',
+        name: '自习室',
+        short_name: '自习室',
+        description: '一个安静、可靠、能陪你高强度学习的 AI 自学工具。',
         lang: 'zh-CN',
-        theme_color: '#141414',
-        background_color: '#f4f1e8',
+        theme_color: '#1b2835',
+        background_color: '#e8edf2',
         display: 'standalone',
         orientation: 'portrait-primary',
         start_url: './',
@@ -39,6 +39,10 @@ export default defineConfig({
             urlPattern: /^https:\/\/api\.deepseek\.com\//,
             handler: 'NetworkOnly',
             options: { cacheName: 'deepseek-api' },
+          },
+          {
+            urlPattern: /^https:\/\/kvdb\.io\//,
+            handler: 'NetworkOnly',
           },
           {
             urlPattern: /^https:\/\/codeforces\.com\/api\//,

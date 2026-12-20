@@ -9,43 +9,20 @@ import {
   type ReactNode,
 } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import {
-  AlertCircle,
-  CheckCircle2,
-  Gift,
-  Info,
-  Sparkles,
-  Trophy,
-  X,
-  Zap,
-} from 'lucide-react'
+import { AlertCircle, CheckCircle2, Info, Trophy, X, Zap } from 'lucide-react'
 import { db, getSettings, updateSettings as persistSettings } from '../lib/db'
 import { activePlan } from '../lib/context'
 import { adaptPlan, undoAdaptation, type AdaptationUndo } from '../lib/plans'
 import { todayStr } from '../lib/dates'
 import { on as onBus, type ToastPayload } from '../lib/bus'
+import { bootSync, connectSync } from '../lib/sync'
 import { CheckinSheet, type CheckinResult } from '../components/CheckinSheet'
-import { Brand, RadioMascot, SupplyGlyph } from '../components/Mascot'
+import { Brand } from '../components/Mascot'
 import { Button, Modal } from '../components/ui'
-import { STATES, SUPPLY_ITEMS, SUPPLY_OPEN_LINES } from '../data/content'
-import type { AppSettings, Plan, TaskStatus } from '../lib/types'
+import type { AppSettings, Plan } from '../lib/types'
 
 interface ToastItem extends ToastPayload {
   id: string
-}
-
-interface LevelUpInfo {
-  level: number
-  title: string
-  line: string
-}
-
-interface SupplyInfo {
-  itemId: string
-  itemName: string
-  flavor: string
-  line?: string
-  duplicate?: boolean
 }
 
 interface AdaptationState {
@@ -83,14 +60,13 @@ function applyTheme(theme: AppSettings['theme']): 'light' | 'dark' {
   document.documentElement.setAttribute('data-theme', resolved)
   document.documentElement.style.colorScheme = resolved
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#0d0d0c' : '#f2efe6')
+  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#0d1319' : '#e8edf2')
   return resolved
 }
 
 function ToastIcon({ kind }: { kind?: ToastPayload['kind'] }) {
   if (kind === 'success') return <CheckCircle2 size={17} />
-  if (kind === 'error') return <AlertCircle size={17} />
-  if (kind === 'warn') return <AlertCircle size={17} />
+  if (kind === 'error' || kind === 'warn') return <AlertCircle size={17} />
   if (kind === 'xp') return <Zap size={17} />
   if (kind === 'achievement') return <Trophy size={17} />
   return <Info size={17} />
@@ -114,55 +90,18 @@ function ToastHost({ toasts, onDismiss, onAction }: { toasts: ToastItem[]; onDis
   )
 }
 
-function LevelUpModal({ info, onClose }: { info: LevelUpInfo | null; onClose: () => void }) {
-  return (
-    <Modal open={!!info} onClose={onClose} hideClose size="sm">
-      {info && (
-        <div className="levelup">
-          <div className="levelup-rays" aria-hidden="true" />
-          <div className="levelup-art"><RadioMascot size={170} /></div>
-          <div className="eyebrow mono">SIGNAL STRENGTH UP</div>
-          <h2 className="levelup-title">Lv.{info.level} · {info.title}</h2>
-          <p className="levelup-line">{info.line}</p>
-          <Button onClick={onClose}>继续收听</Button>
-        </div>
-      )}
-    </Modal>
-  )
-}
-
-function SupplyModal({ info, onClose }: { info: SupplyInfo | null; onClose: () => void }) {
-  const count = useLiveQuery(() => db.dailyClaims.count(), [])
-  const item = info ? SUPPLY_ITEMS.find((s) => s.id === info.itemId) : undefined
-  if (!info) return null
-  return (
-    <Modal open={!!info} onClose={onClose} hideClose size="sm">
-      <div className="supply-modal">
-        <div className="eyebrow mono">今日补给 · 已收藏 {count ?? 0} / {SUPPLY_ITEMS.length}</div>
-        <div className="supply-art"><SupplyGlyph icon={item?.icon || 'box'} size={58} /></div>
-        <h2 className="supply-name">{info.itemName}</h2>
-        <p className="supply-line">{info.line || SUPPLY_OPEN_LINES[0]}</p>
-        <p className="supply-flavor">{info.flavor}</p>
-        {info.duplicate && <p className="supply-dup">{STATES.daily.duplicateLine}</p>}
-        <div className="supply-xp mono">+30 电波值</div>
-        <Button onClick={onClose}>收进盒子</Button>
-      </div>
-    </Modal>
-  )
-}
-
 function AdaptationModal({ state, onClose, onUndo }: { state: AdaptationState | null; onClose: () => void; onUndo: () => void }) {
   return (
     <Modal
       open={!!state}
       onClose={onClose}
-      eyebrow={state?.trigger === 'auto' ? '自动调频' : '重新排课'}
-      title={state?.trigger === 'auto' ? '小灯把后面的日子重排了一下' : '后面的日子调好了'}
+      eyebrow={state?.trigger === 'auto' ? '自动调整' : '重新排课'}
+      title={state?.trigger === 'auto' ? '已调整后面的安排' : '已重新安排后面的任务'}
       footer={(
         <>
-          <Button variant="ghost" onClick={onUndo}>撤销这次调整</Button>
+          <Button variant="ghost" onClick={onUndo}>撤销</Button>
           <span className="grow" />
-          <Button onClick={onClose}>知道了</Button>
+          <Button onClick={onClose}>关闭</Button>
         </>
       )}
     >
@@ -174,7 +113,7 @@ function AdaptationModal({ state, onClose, onUndo }: { state: AdaptationState | 
               {state.adjustments.map((a, i) => <li key={i}>{a}</li>)}
             </ul>
           )}
-          <p className="muted small">只改了明天及以后的任务；已经做完的、今天的都没动。不满意可以撤销。</p>
+          <p className="muted small">只改了明天及以后的任务；今天和已完成的任务没有动。</p>
         </div>
       )}
     </Modal>
@@ -185,8 +124,7 @@ function Splash() {
   return (
     <div className="splash">
       <Brand />
-      <div className="splash-art"><RadioMascot size={200} /></div>
-      <div className="splash-line">正在调频……</div>
+      <div className="splash-line">加载中……</div>
     </div>
   )
 }
@@ -196,8 +134,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [booted, setBooted] = useState(false)
   const [toasts, setToasts] = useState<ToastItem[]>([])
   const [checkinTaskId, setCheckinTaskId] = useState<string | null>(null)
-  const [levelUp, setLevelUp] = useState<LevelUpInfo | null>(null)
-  const [supply, setSupply] = useState<SupplyInfo | null>(null)
   const [adaptation, setAdaptation] = useState<AdaptationState | null>(null)
   const [adapting, setAdapting] = useState(false)
   const adaptingRef = useRef(false)
@@ -212,6 +148,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         window.localStorage.removeItem('denpa-setup-key')
         await persistSettings({ apiKey: setupKey })
       }
+      const setupSync = window.localStorage.getItem('studyroom-setup-sync')
+      if (setupSync) {
+        window.localStorage.removeItem('studyroom-setup-sync')
+        try { await connectSync(setupSync) } catch { /* 同步配置失败不影响本地使用 */ }
+      }
+      try { await bootSync() } catch { /* 同步失败不影响本地使用 */ }
       if (!cancelled) setBooted(true)
     })()
     return () => { cancelled = true }
@@ -239,7 +181,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
     const item: ToastItem = { ...payload, id }
     setToasts((list) => [...list.slice(-2), item])
-    const duration = payload.duration ?? (payload.kind === 'error' ? 6000 : payload.kind === 'achievement' ? 5600 : 3200)
+    const duration = payload.duration ?? (payload.kind === 'error' ? 6000 : payload.kind === 'achievement' ? 4200 : 3000)
     window.setTimeout(() => {
       setToasts((list) => list.filter((t) => t.id !== id))
     }, duration)
@@ -249,21 +191,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const offs = [
       onBus('toast', (payload) => pushToast(payload)),
       onBus('xp', (payload) => {
-        if (payload.leveledUp && payload.level && payload.title) {
-          setLevelUp({ level: payload.level, title: payload.title, line: payload.line || '' })
-        }
         if (payload.amount > 0) {
-          pushToast({ text: `+${payload.amount} 电波值${payload.reason ? ` · ${payload.reason}` : ''}`, kind: 'xp', duration: 2200 })
-        } else if (payload.amount < 0) {
-          pushToast({ text: `${payload.amount} 电波值 · 调整`, kind: 'info', duration: 1800 })
+          pushToast({ text: `+${payload.amount} 经验${payload.reason ? ` · ${payload.reason}` : ''}`, kind: 'xp', duration: 2200 })
+        }
+        if (payload.leveledUp && payload.level && payload.title) {
+          pushToast({ text: `升到 Lv.${payload.level} · ${payload.title}`, kind: 'achievement', duration: 4200 })
         }
       }),
       onBus('achievement', (payload) => {
-        pushToast({ text: `成就 · ${payload.title} —— ${payload.line}`, kind: 'achievement', duration: 6000 })
-      }),
-      onBus('supply', (payload) => {
-        setSupply(payload)
-        setAdaptation(null)
+        pushToast({ text: `成就：${payload.title}`, kind: 'achievement', duration: 4200 })
       }),
     ]
     return () => offs.forEach((off) => off())
@@ -303,7 +239,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAdaptation({ summary: result.summary, adjustments: result.adjustments, undo: result.undo, trigger: params.trigger })
     } catch (err) {
       pushToast({
-        text: err instanceof Error ? err.message : '自动调整没成功。可以到规划页手动调整。',
+        text: err instanceof Error ? err.message : '调整失败。可以到学习规划页手动调整。',
         kind: 'error',
         duration: 6000,
       })
@@ -321,7 +257,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const plan = await activePlan()
     if (!plan) return
     if (!plan.daysPlan.some((d) => d.date > todayStr())) return
-    const statusLabel = result.status === 'done' ? '做完了' : result.status === 'partial' ? '只做了一半' : '今天没做'
+    const statusLabel = result.status === 'done' ? '完成' : result.status === 'partial' ? '完成一半' : '没做'
     const reason = `用户刚打卡《${result.task.title}》：${statusLabel}${result.task.difficulty || result.checkin.difficulty ? `，难度 ${result.task.difficulty || result.checkin.difficulty}/5` : ''}${result.checkin.note ? `，备注：${result.checkin.note}` : ''}。`
     void runAdaptation({ plan, trigger: 'auto', reason })
   }, [runAdaptation])
@@ -331,9 +267,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       await undoAdaptation(adaptation.undo)
       setAdaptation(null)
-      pushToast({ text: '已撤销这次调整，安排恢复原样。', kind: 'success' })
+      pushToast({ text: '已撤销，安排恢复原样。', kind: 'success' })
     } catch (err) {
-      pushToast({ text: err instanceof Error ? err.message : '撤销没成功。', kind: 'error' })
+      pushToast({ text: err instanceof Error ? err.message : '撤销失败。', kind: 'error' })
     }
   }, [adaptation, pushToast])
 
@@ -357,13 +293,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       {children}
       <ToastHost toasts={toasts} onDismiss={dismissToast} onAction={(t) => { t.onAction?.(); dismissToast(t.id) }} />
       <CheckinSheet taskId={checkinTaskId} onClose={() => setCheckinTaskId(null)} onSaved={handleCheckinSaved} />
-      <LevelUpModal info={levelUp} onClose={() => setLevelUp(null)} />
-      <SupplyModal info={supply} onClose={() => setSupply(null)} />
       <AdaptationModal state={adaptation} onClose={() => setAdaptation(null)} onUndo={handleUndoAdaptation} />
       {adapting && (
         <div className="adapting-pill" role="status">
           <span className="signal-bars" aria-hidden="true"><i /><i /><i /></span>
-          小灯在重排后面的日子……
+          正在调整后面的计划……
         </div>
       )}
     </AppContext.Provider>

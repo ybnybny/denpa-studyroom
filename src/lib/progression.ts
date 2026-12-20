@@ -3,20 +3,15 @@ import { addDays, todayStr } from './dates'
 import { emit } from './bus'
 import {
   ACHIEVEMENTS,
-  CHALLENGE_LINES,
   DAILY_QUESTS,
   LEVELS,
-  SUPPLY_ITEMS,
-  SUPPLY_OPEN_LINES,
   type AchievementDef,
-  type SupplyItem,
 } from '../data/content'
 import type { AppSettings, DayActivity, FocusSession } from './types'
 
 export interface LevelInfo {
   level: number
   title: string
-  line: string
   currentXp: number
   levelSpan: number
   progress: number
@@ -33,7 +28,6 @@ export function levelInfo(xp: number): LevelInfo {
   return {
     level,
     title: def.title,
-    line: def.line,
     currentXp: Math.max(0, Math.min(XP_PER_LEVEL, currentXp)),
     levelSpan: XP_PER_LEVEL,
     progress: level >= LEVELS.length ? 1 : Math.max(0, Math.min(1, currentXp / XP_PER_LEVEL)),
@@ -46,12 +40,11 @@ export async function awardXp(amount: number, reason?: string): Promise<{
   leveledUp: boolean
   level: number
   title: string
-  line: string
 }> {
   if (!Number.isFinite(amount) || amount === 0) {
     const settings = await getSettings()
     const info = levelInfo(settings.xp)
-    return { xp: settings.xp, leveledUp: false, level: info.level, title: info.title, line: info.line }
+    return { xp: settings.xp, leveledUp: false, level: info.level, title: info.title }
   }
   const settings = await getSettings()
   const oldInfo = levelInfo(settings.xp)
@@ -66,10 +59,9 @@ export async function awardXp(amount: number, reason?: string): Promise<{
     leveledUp,
     level: newInfo.level,
     title: newInfo.title,
-    line: newInfo.line,
   })
   await checkAchievements()
-  return { xp, leveledUp, level: newInfo.level, title: newInfo.title, line: newInfo.line }
+  return { xp, leveledUp, level: newInfo.level, title: newInfo.title }
 }
 
 export interface Stats {
@@ -215,7 +207,7 @@ export async function checkAchievements(): Promise<AchievementDef[]> {
   if (earned.length > 0) {
     await updateSettings({ unlockedAchievements: [...unlocked, ...earned.map((a) => a.id)] })
     for (const achievement of earned) {
-      emit('achievement', { id: achievement.id, title: achievement.title, line: achievement.line })
+      emit('achievement', { id: achievement.id, title: achievement.title })
     }
   }
   return earned
@@ -224,7 +216,6 @@ export async function checkAchievements(): Promise<AchievementDef[]> {
 export interface DailyQuestState {
   id: string
   title: string
-  description: string
   progress: number
   target: number
   done: boolean
@@ -236,31 +227,11 @@ export interface DailyState {
   allDone: boolean
   claimed: boolean
   claimDate?: string
-  item?: SupplyItem
   streak: number
   longestStreak: number
   focusMinutes: number
   tasksDone: number
   outputCount: number
-  collection: string[]
-  challenge: string
-}
-
-function hashCode(text: string): number {
-  let h = 2166136261
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i)
-    h = Math.imul(h, 16777619)
-  }
-  return Math.abs(h)
-}
-
-export function pickSupply(today: string, owned: string[]): SupplyItem {
-  const ownedSet = new Set(owned)
-  const unowned = SUPPLY_ITEMS.filter((s) => !ownedSet.has(s.id))
-  const pool = unowned.length > 0 ? unowned : SUPPLY_ITEMS
-  const index = hashCode(`${today}:${owned.length}:${owned.join(',')}`) % pool.length
-  return pool[index]
 }
 
 export async function getDailyState(): Promise<DailyState> {
@@ -290,49 +261,37 @@ export async function getDailyState(): Promise<DailyState> {
     if (q.id === 'task') progress = Math.min(q.target, tasksDone)
     if (q.id === 'focus') progress = Math.min(q.target, focusMinutes)
     if (q.id === 'output') progress = Math.min(q.target, outputCount)
-    return { id: q.id, title: q.title, description: q.description, progress, target: q.target, done: progress >= q.target }
+    return { id: q.id, title: q.title, progress, target: q.target, done: progress >= q.target }
   })
   const allDone = quests.every((q) => q.done)
   const claim = claims.find((c) => c.date === today)
   const streaks = computeStreaks(dates)
-  const collection = claims.map((c) => c.itemId)
-  const item = claim ? SUPPLY_ITEMS.find((s) => s.id === claim.itemId) : undefined
-  const challenge = CHALLENGE_LINES[hashCode(today) % CHALLENGE_LINES.length]
   return {
     today,
     quests,
     allDone,
     claimed: !!claim,
     claimDate: claim?.date,
-    item,
     streak: streaks.current,
     longestStreak: streaks.longest,
     focusMinutes,
     tasksDone,
     outputCount,
-    collection,
-    challenge,
   }
 }
 
-export async function claimDailySupply(): Promise<{ claim: { itemId: string; xp: number }; item: SupplyItem; duplicate: boolean; line: string; xp: number; leveledUp: boolean }> {
+export async function claimDailyReward(): Promise<{ xp: number; leveledUp: boolean }> {
   const today = todayStr()
   const existing = await db.dailyClaims.get(today)
   if (existing) {
-    const item = SUPPLY_ITEMS.find((s) => s.id === existing.itemId) || SUPPLY_ITEMS[0]
-    throw new Error(`今天的补给已经拆过了：${item.name}。明天再来。`)
+    throw new Error('今天的奖励已经领取过了。')
   }
   const state = await getDailyState()
-  if (!state.allDone) throw new Error('今日日常还没做完。做完三件再来拆补给。')
-  const owned = state.collection
-  const item = pickSupply(today, owned)
-  const duplicate = owned.includes(item.id)
-  const xp = 30
-  const result = await awardXp(xp, '今日补给')
-  await db.dailyClaims.put({ id: today, date: today, claimedAt: Date.now(), itemId: item.id, xp })
-  const line = SUPPLY_OPEN_LINES[hashCode(today) % SUPPLY_OPEN_LINES.length]
-  emit('supply', { itemId: item.id, itemName: item.name, flavor: item.flavor, line, duplicate })
-  return { claim: { itemId: item.id, xp }, item, duplicate, line, xp, leveledUp: result.leveledUp }
+  if (!state.allDone) throw new Error('还有每日目标没有完成。')
+  const xp = 20
+  const result = await awardXp(xp, '每日目标')
+  await db.dailyClaims.put({ id: today, date: today, claimedAt: Date.now(), itemId: 'xp', xp })
+  return { xp, leveledUp: result.leveledUp }
 }
 
 export async function getActivityOverview(days = 28): Promise<DayActivity[]> {
@@ -400,10 +359,6 @@ export async function recordFocusSession(input: {
   const result = await awardXp(xp, '专注')
   emit('data-changed', { table: 'focusSessions' })
   return { session, leveledUp: result.leveledUp }
-}
-
-export function supplyItemById(id: string): SupplyItem | undefined {
-  return SUPPLY_ITEMS.find((s) => s.id === id)
 }
 
 export function xpToNextLevel(settings: AppSettings): number {

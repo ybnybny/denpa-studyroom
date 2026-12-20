@@ -23,7 +23,6 @@ import { formatTimestamp } from '../lib/dates'
 import { toast } from '../lib/bus'
 import { MODE_META, STATES } from '../data/content'
 import { Button, ConfirmDialog, EmptyState, IconButton, Modal, PageHeader, Segmented } from '../components/ui'
-import { RadioMascot } from '../components/Mascot'
 import type { Conversation } from '../lib/types'
 
 type Tab = 'active' | 'archived'
@@ -59,10 +58,10 @@ export function ChatList() {
     try {
       if (conversation.archived) {
         await unarchiveConversation(conversation.id)
-        toast('回到列表了。', 'success')
+        toast('已取消归档。', 'success')
       } else {
         await archiveConversation(conversation.id)
-        toast('归档了。想找的时候能在“已归档”里翻到。', 'success')
+        toast('已归档。', 'success')
       }
       setConfirm(null)
       setMenuConv(null)
@@ -75,7 +74,7 @@ export function ChatList() {
     setBusy(true)
     try {
       await deleteConversation(conversation.id)
-      toast('删掉了。', 'success')
+      toast('已删除。', 'success')
       setConfirm(null)
       setMenuConv(null)
       if (menuConv?.id === conversation.id) navigate('/chat', { replace: true })
@@ -88,7 +87,7 @@ export function ChatList() {
     setBusy(true)
     try {
       const count = await deleteAllArchivedConversations()
-      toast(`删掉了 ${count} 段归档对话。`, 'success')
+      toast(`已删除 ${count} 段归档对话。`, 'success')
       setClearOpen(false)
     } finally {
       setBusy(false)
@@ -98,9 +97,7 @@ export function ChatList() {
   return (
     <div className="chat-list-page page-enter">
       <PageHeader
-        eyebrow="TUTOR + PARTNER"
         title="答疑"
-        sub="卡住的地方直接丢过来。可以带着想，也可以直接要答案。"
         action={<Button icon={<Plus size={16} />} onClick={newChat} loading={creating}>新对话</Button>}
       />
       <div className="chat-list-toolbar">
@@ -121,7 +118,6 @@ export function ChatList() {
       {list.length === 0 ? (
         <div className="empty-card card">
           <EmptyState
-            illustration={<RadioMascot size={145} />}
             title={tab === 'active' ? STATES.chatList.empty.title : STATES.archivedChat.empty.title}
             text={tab === 'active' ? STATES.chatList.empty.text : STATES.archivedChat.empty.text}
             action={tab === 'active'
@@ -138,10 +134,10 @@ export function ChatList() {
                   <h3>{conv.title || '新对话'}</h3>
                   <span className="conversation-time mono">{formatTimestamp(conv.updatedAt)}</span>
                 </div>
-                <p className="conversation-preview">{conv.lastMessage || '还没有消息。点进去开始。'}</p>
+                <p className="conversation-preview">{conv.lastMessage || '还没有消息'}</p>
                 <div className="conversation-tags">
                   <span className="tag">{MODE_META[conv.mode].name}</span>
-                  {conv.branch && <span className="tag tag-branch"><GitBranch size={11} /> 支线</span>}
+                  {conv.branch && <span className="tag tag-branch"><GitBranch size={11} /> 分支</span>}
                   {conv.noteCount > 0 && <span className="tag">笔记 ×{conv.noteCount}</span>}
                   {conv.archived && <span className="tag">已归档</span>}
                 </div>
@@ -173,7 +169,7 @@ export function ChatList() {
             <Button variant="ghost" icon={<Trash2 size={16} />} onClick={() => setConfirm({ kind: 'delete', conversation: menuConv })}>
               删除这段对话
             </Button>
-            <p className="muted small">归档只是收起来，内容还在。删除就找不回来了。</p>
+            <p className="muted small">归档后可以在“已归档”里找到。删除后无法恢复。</p>
           </div>
         )}
       </Modal>

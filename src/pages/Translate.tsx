@@ -31,7 +31,6 @@ import {
 import { toast } from '../lib/bus'
 import { STATES } from '../data/content'
 import { Markdown } from '../components/Markdown'
-import { MushroomMascot } from '../components/Mascot'
 import {
   Button,
   Card,
@@ -135,7 +134,7 @@ export function Translate() {
         setSegments(result)
         setStage('')
         setProgress({ done: result.length, total: result.length })
-        toast('翻好了。', 'success')
+      toast('翻译完成。', 'success')
       } else {
         if (!file) {
           setError('先选一份文档或图片。')
@@ -168,7 +167,7 @@ export function Translate() {
           setSegments([seg])
           setStage('')
           setProgress({ done: 1, total: 1 })
-          toast('翻好了。', 'success')
+      toast('翻译完成。', 'success')
         } else {
           const chunks = splitIntoChunks(extracted.text)
           if (chunks.length === 0) throw new Error('文件里没有可翻译的文字。')
@@ -200,14 +199,14 @@ export function Translate() {
           setSegments(result)
           setStage('')
           setProgress({ done: result.length, total: result.length })
-          toast('翻好了。', 'success')
+      toast('翻译完成。', 'success')
         }
       }
     } catch (err) {
       if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
-        toast('停止了。已经翻出来的部分还留着。', 'info')
+      toast('已停止，已翻译的部分会保留。', 'info')
       } else {
-        setError(err instanceof Error ? err.message : '这次没翻成，再试一次。')
+      setError(err instanceof Error ? err.message : '翻译失败，请重试。')
       }
     } finally {
       abortRef.current = null
@@ -230,9 +229,9 @@ export function Translate() {
     if (ok) {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1600)
-      toast('复制了。', 'success')
+    toast('已复制。', 'success')
     } else {
-      pushToast({ text: '没复制上。', kind: 'warn' })
+      pushToast({ text: '复制失败。', kind: 'warn' })
     }
   }
 
@@ -256,13 +255,13 @@ export function Translate() {
       })
       setSavedNoteId(note.id)
       pushToast({
-        text: '存进笔记了。',
+        text: '已保存到笔记。',
         kind: 'success',
         actionLabel: '查看',
         onAction: () => navigate(`/notes/${note.id}`),
       })
     } catch (err) {
-      pushToast({ text: err instanceof Error ? err.message : '没存进笔记。', kind: 'error' })
+      pushToast({ text: err instanceof Error ? err.message : '保存失败。', kind: 'error' })
     } finally {
       setSavingNote(false)
     }
@@ -274,14 +273,10 @@ export function Translate() {
     resetResult()
   }
 
-  const currentModeHint = MODE_OPTIONS.find((m) => m.value === mode)?.hint
-
   return (
     <div className="translate-page page-enter">
       <PageHeader
-        eyebrow="TRANSLATE"
         title="翻译"
-        sub="读英文、日文资料时用。课文、论文、题面都能翻；尽量说人话，不写成翻译腔。"
       />
 
       <div className="translate-layout">
@@ -300,7 +295,6 @@ export function Translate() {
                   <button key={m.value} type="button" className={`chip ${mode === m.value ? 'is-active' : ''}`} onClick={() => setMode(m.value)}>{m.label}</button>
                 ))}
               </div>
-              <span className="field-hint">{currentModeHint}</span>
             </div>
           </Card>
 
@@ -321,7 +315,7 @@ export function Translate() {
                   rows={10}
                   value={sourceText}
                   onChange={(e) => { setSourceText(e.target.value); resetResult() }}
-                  placeholder="把英文 / 日文 / 中文段落贴进来。公式可以保留 LaTeX，代码保留原样。"
+                  placeholder="粘贴要翻译的文本"
                   maxLength={70000}
                 />
                 <div className="translate-input-foot">
@@ -365,14 +359,14 @@ export function Translate() {
                 )}
               </div>
             )}
-            {error && <div className="error-box"><strong>这次没翻成。</strong><p>{error}</p></div>}
+          {error && <div className="error-box"><strong>翻译失败。</strong><p>{error}</p></div>}
             <div className="translate-actions">
               {running ? (
                 <Button variant="outline" icon={<Square size={14} />} onClick={stop}>停止</Button>
               ) : (
                 <Button size="lg" icon={<Languages size={16} />} onClick={translate} disabled={!sourceAvailable}>开始翻译</Button>
               )}
-              <span className="muted small">{running ? '正在翻，别关页面。' : '翻译会消耗一点 DeepSeek 额度。'}</span>
+              <span className="muted small">{running ? '翻译中……' : ''}</span>
             </div>
           </Card>
         </div>
@@ -381,29 +375,22 @@ export function Translate() {
           {!hasOutput ? (
             <Card className="translate-empty">
               <EmptyState
-                illustration={<MushroomMascot size={125} />}
-                title={STATES.translation.empty.title}
-                text={STATES.translation.empty.text}
+                title="译文会显示在这里"
                 action={undefined}
               />
-              <div className="translate-tips">
-                <p><strong>翻教材：</strong>选“自然译文”，术语第一次出现会带英文。</p>
-                <p><strong>啃难句：</strong>选“通俗讲解”，会多给一句解释。</p>
-                <p><strong>想对着看：</strong>选“双语对照”，原文一段、译文一段。</p>
-              </div>
             </Card>
           ) : (
             <Card className="translate-output">
               <div className="translate-output-head">
                 <div>
-                  <div className="eyebrow mono">TRANSLATION · {langInfo(lang).short} · {MODE_OPTIONS.find((m) => m.value === mode)?.label}</div>
+                  <div className="eyebrow mono">{langInfo(lang).short} · {MODE_OPTIONS.find((m) => m.value === mode)?.label}</div>
                   <h2>{resultFile || '译文'}</h2>
                   {running && <div className="translate-stage"><Spinner label={stage || '正在翻译……'} /></div>}
                 </div>
                 <div className="translate-output-actions">
                   <Button variant="outline" size="sm" icon={copied ? <Check size={14} /> : <Copy size={14} />} onClick={copyResult} disabled={completeSegments.length === 0}>复制</Button>
                   <Button variant="outline" size="sm" icon={<NotebookPen size={14} />} onClick={saveNote} loading={savingNote} disabled={completeSegments.length === 0}>
-                    {savedNoteId ? '存好了' : '存进笔记'}
+                    {savedNoteId ? '已保存' : '存进笔记'}
                   </Button>
                 </div>
               </div>
@@ -444,7 +431,7 @@ export function Translate() {
               </div>
               {savedNoteId && (
                 <div className="translate-saved">
-                  <Check size={14} /> 已经存进笔记。 <button type="button" className="text-link" onClick={() => navigate(`/notes/${savedNoteId}`)}>去翻笔记</button>
+                  <Check size={14} /> 已保存到笔记。 <button type="button" className="text-link" onClick={() => navigate(`/notes/${savedNoteId}`)}>查看笔记</button>
                 </div>
               )}
               {!running && completeSegments.length > 0 && (
