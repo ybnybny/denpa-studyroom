@@ -730,6 +730,7 @@ export async function generateTodayTasks(input: {
     ctx.weakTags.map((w) => w.tag).join('、') || '暂无',
     '',
     '调用 submit_today_tasks。任务要具体、可验收，能在一个时间段内完成。',
+    '如果当前没有学习规划、今天只有固定日程：只围绕日程安排准备/执行/复盘，最多 3 个任务，不要凭空加无关学科。',
   ]
   const result = await callStructuredTool({
     settings,
